@@ -1,0 +1,468 @@
+import './style.css'
+import { act, newGame, validGame, crops, eventInfo, type Action } from './engine.ts'
+import { plantOrder } from './planting.ts'
+import { garden } from './garden.ts'
+import {
+  MockBillingProvider,
+  MockRewardedAd,
+  adValue,
+  newMarket,
+  validMarket,
+  grant,
+  equip,
+  products,
+} from './market.ts'
+import { Vault, advance } from './vault.ts'
+import { current, home, plot, panel, groups, type Profile, type OrderKind, type View } from './views.ts'
+
+const $ = (id: string) => document.getElementById(id)!
+const previousHtml = new Map<string, string>()
+const make = (): Profile => ({
+  game: newGame(),
+  market: newMarket(),
+  guide: 0,
+  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  vibrate: false,
+  pin: 'deliver',
+  lights: 0,
+})
+function valid(x: unknown): x is Profile {
+  const d = x as Profile
+  return (
+    !!d &&
+    validGame(d.game) &&
+    validMarket(d.market) &&
+    ['daily', 'extra', 'deliver'].includes(d.pin) &&
+    typeof d.vibrate === 'boolean' &&
+    typeof d.motion === 'boolean' &&
+    [0, 1, 2].includes(d.lights) &&
+    (!d.lights || d.game.orders === 36) &&
+    Number.isInteger(d.guide) &&
+    d.guide >= 0 &&
+    d.guide <= 5
+  )
+}
+const key = 'bloom-haven.v1'
+let storage: Storage | null = null
+try {
+  storage = window.localStorage
+} catch {}
+const vault = new Vault(storage, key, valid),
+  billing = new MockBillingProvider(),
+  ad = new MockRewardedAd()
+let v: View,
+  active = false,
+  temporary = false,
+  hold: (() => void) | undefined,
+  requesting = false
+let perf = 0,
+  lastSave = 0,
+  lastGarden = '',
+  lastEvent = '',
+  ticket: ReturnType<typeof ad.prepare> | undefined
+let hideToast = 0
+function toast(msg: string) {
+  clearTimeout(hideToast)
+  $('toast').textContent = msg
+  $('toast').className = 'show'
+  hideToast = window.setTimeout(() => ($('toast').className = ''), 1900)
+}
+function effects(x: number, y: number, water = false, celebrate = false) {
+  if (v.data.vibrate && navigator.vibrate) navigator.vibrate(celebrate ? 55 : 14)
+  if (!v.data.motion) return
+  for (let i = 0; i < (celebrate ? 30 : 8); i++) {
+    const p = document.createElement('i')
+    p.className = water ? 'drip' : 'petal'
+    p.style.cssText =
+      'left:' +
+      x +
+      'px;top:' +
+      y +
+      'px;background:' +
+      (water ? '#7bdeff' : ['#fff190', '#ffa5ae', '#ffe477', '#fffce4'][i % 4])
+    $('fx').append(p)
+    const dx = (Math.random() - 0.5) * (celebrate ? 410 : 124)
+    const dy = celebrate ? 156 : 44
+    const anim = p.animate(
+      [
+        { transform: 'translate(0,0)' },
+        {
+          transform: 'translate(' + dx * 0.55 + 'px,-' + (Math.random() * dy + 26) + 'px) rotate(90deg)',
+          opacity: 1,
+          offset: 0.48,
+        },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(250deg)', opacity: 0 },
+      ],
+      { duration: celebrate ? 1400 : 610, easing: 'ease-out' },
+    )
+    anim.onfinish = () => p.remove()
+  }
+}
+function set(id: string, html: string) {
+  const el = $(id)
+  if (previousHtml.get(id) !== html) {
+    el.innerHTML = html
+    previousHtml.set(id, html)
+  }
+}
+function drawPlots() {
+  const g = v.data.game,
+    grid = $('plots')
+  if (grid.children.length !== g.plots.length) {
+    grid.className = 'size' + g.plots.length
+    grid.replaceChildren(
+      ...g.plots.map((_, i) => Object.assign(document.createElement('div'), { id: 'bed' + i })),
+    )
+  }
+  g.plots.forEach((p, i) => {
+    const left = p && p.ready ? Math.max(0, Math.ceil((p.ready - v.c.now) / 1000)) : -1
+    const bed = $('bed' + i),
+      state = p ? p.crop + '|' + p.ready + '|' + left : 'empty' + g.selected
+    if (bed.dataset.state !== state) {
+      bed.innerHTML = plot(g, v.c, i)
+      bed.dataset.state = state
+    }
+  })
+}
+function display(refreshPanel = true, keep = false) {
+  const d = v.data,
+    g = d.game
+  document.body.classList.toggle('still', !d.motion)
+  const scene = [g.stage, g.shop, g.greenhouse, d.market.decor, d.lights].join(',')
+  if (lastGarden !== scene) {
+    lastGarden = scene
+    $('landscape').innerHTML =
+      garden(g.stage, g.shop, g.greenhouse, d.market.decor) +
+      (d.lights === 1
+        ? '<div class="lights">' +
+          '<svg viewBox="0 0 36 34" aria-hidden="true"><path stroke="#b26d2b" stroke-width="2" fill="#ffe368" d="M18 16C-2-17-5 18 9 19C-2 28 15 36 18 21C20 36 38 28 27 19C41 18 38-17 18 16Z"/><path d="M17 19L7 10L13 20ZM19 19L29 10L23 20Z" fill="#fffad4"/><path d="M18 14V23" stroke="#995238" stroke-width="3" stroke-linecap="round"/></svg>'.repeat(
+            3,
+          ) +
+          '</div>'
+        : '')
+  }
+  const h = home(v)
+  for (const k of ['hud', 'nav', 'guide', 'places', 'work'] as const) set(k, h[k])
+  drawPlots()
+  $('home').inert = !!v.page
+  $('shade').hidden = !v.page
+  if (refreshPanel) {
+    const sheet = document.querySelector('.sheet')
+    const y = keep && sheet ? sheet.scrollTop : 0
+    if (v.page) {
+      $('panel').innerHTML = panel(v)
+      document.querySelector('.sheet')!.scrollTop = y
+    } else $('panel').replaceChildren()
+  }
+}
+function sync() {
+  const t = performance.now()
+  advance(v.c, Date.now(), t - perf)
+  perf = t
+}
+function conflict() {
+  active = false
+  if (hold) hold()
+  hold = undefined
+  v.page = 'locked'
+  display()
+}
+function save() {
+  if (temporary || !active) return true
+  const status = vault.save(v.data, v.c)
+  lastSave = performance.now()
+  if (status === 'conflict') {
+    conflict()
+    return false
+  }
+  if (status === 'unavailable') {
+    temporary = true
+    v.status = '저장 불가 · 임시 플레이'
+    toast('저장 공간을 확인하세요. 현재 진행은 이 탭에만 남아요.')
+  }
+  return true
+}
+function resume() {
+  if (!temporary) {
+    const s = vault.load(make, Date.now())
+    temporary = ['corrupt', 'unavailable'].includes(s.status)
+    const status =
+      s.status === 'corrupt' ? '저장 손상 · 임시 플레이' : temporary ? '저장 불가 · 임시 플레이' : ''
+    const old = v?.page
+    const page = s.clock.pending
+      ? 'away'
+      : old === 'locked' || old === 'confirm' || old === 'away'
+        ? ''
+        : old || ''
+    v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, status }
+    if (s.status === 'recovered') toast('백업에서 저장 기록을 복구했어요.')
+    if (temporary) toast(status + ' · 기존 저장은 덮어쓰지 않아요.')
+  } else if (v.page === 'locked') v.page = ''
+  perf = lastSave = performance.now()
+  active = true
+  if (save()) display()
+}
+function wake() {
+  if (document.hidden || active || requesting) return
+  if (!navigator.locks || temporary || !storage) {
+    resume()
+    return
+  }
+  requesting = true
+  void navigator.locks
+    .request(key, { ifAvailable: true }, async (lock) => {
+      requesting = false
+      if (document.hidden) return
+      if (!lock) {
+        if (!v)
+          v = {
+            data: make(),
+            c: new Vault(null, key, valid).load(make, Date.now()).clock,
+            status: '',
+            page: '',
+            focus: 0,
+          }
+        conflict()
+        return
+      }
+      const untilHidden = new Promise<void>((resolve) => {
+        hold = resolve
+      })
+      resume()
+      await untilHidden
+    })
+    .catch(() => {
+      requesting = false
+      if (!document.hidden && !active) resume()
+    })
+}
+function sleep() {
+  if (active) {
+    sync()
+    save()
+  }
+  active = false
+  hold?.()
+  hold = undefined
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? sleep() : wake()))
+window.addEventListener('pagehide', sleep)
+window.addEventListener('pageshow', wake)
+
+function interact(cmd: string, target: HTMLElement) {
+  if (cmd === 'retry') {
+    wake()
+    return
+  }
+  if (!active) return
+  sync()
+  const [op, arg] = cmd.split(':'),
+    id = Number(arg)
+  const d = v.data,
+    g = d.game,
+    m = d.market,
+    c = v.c,
+    old = v.page
+  const run = (a: Action) => act(g, a, c.now, c.day)
+  let message = '',
+    party = false,
+    wet = false,
+    dirty = true,
+    particles = true
+  switch (op) {
+    case 'open':
+      v.page = arg
+      dirty = particles = false
+      break
+    case 'close':
+      v.page = ''
+      dirty = particles = false
+      break
+    case 'recipe':
+      v.focus = id
+      v.page = 'recipe'
+      dirty = particles = false
+      break
+    case 'pin':
+      d.pin = arg as OrderKind
+      v.page = 'orders'
+      particles = false
+      break
+    case 'vibrate':
+      d.vibrate = !d.vibrate
+      break
+    case 'motion':
+      d.motion = !d.motion
+      particles = false
+      break
+    case 'select':
+      message = run({ type: 'select', id })
+      v.page = ''
+      particles = false
+      break
+    case 'plan': {
+      const o = current(g, c, d.pin)
+      if (!o) throw Error('주문을 다시 확인해 주세요.')
+      message = plantOrder(g, o.needs, c.now, c.day)
+      v.page = ''
+      if (d.guide === 2) d.guide = 3
+      break
+    }
+    case 'plot':
+    case 'many': {
+      const beforeEvent = eventInfo(g, c.now).status
+      const ids = op === 'plot' ? [id] : groups(g, c)[id]
+      if (!ids?.length) throw Error('해당하는 밭이 없어요.')
+      if (op === 'many' && id === 2 && g.coins < crops[g.selected].cost * ids.length)
+        throw Error('코인이 부족해요.')
+      for (const i of ids) {
+        const before = g.plots[i]
+        wet = !!before && !before.ready
+        message = run({ type: 'plot', id: i })
+        if (!before && d.guide === 2) d.guide = 3
+        else if (wet && d.guide === 3) d.guide = 4
+        else if (before && !g.plots[i] && before.crop === 0 && d.guide === 0) d.guide = 1
+        else if (before && !wet && d.guide === 4) d.guide = 5
+      }
+      if (op === 'many')
+        message = ids.length + ['송이 수확 완료', '칸에 물을 줬어요', '칸에 심었어요'][id]
+      if (eventInfo(g, c.now).status === 'won' && beforeEvent !== 'won') {
+        v.page = 'event'
+        party = true
+      }
+      break
+    }
+    case 'deliver':
+    case 'daily':
+    case 'extra':
+      message = run({ type: op })
+      if (op === 'deliver') {
+        if (d.guide <= 1) d.guide = 2
+        if (g.orders === 36) {
+          v.page = 'win'
+          party = true
+        } else if (g.orders % 6 === 0) v.page = 'grow'
+      }
+      break
+    case 'claim':
+    case 'craft':
+    case 'sell':
+      message = run({ type: op, id })
+      break
+    case 'start':
+      message = run({ type: op })
+      run({ type: 'select', id: g.event!.crop })
+      v.page = ''
+      break
+    case 'finish':
+    case 'stage':
+    case 'shop':
+    case 'land':
+    case 'greenhouse':
+      message = run({ type: op })
+      party = true
+      if (op === 'stage') {
+        v.page = 'unlock'
+        d.pin = 'deliver'
+      }
+      break
+    case 'roof':
+      message = equip(m, g, id)
+      v.page = ''
+      break
+    case 'lights':
+      if (g.orders < 36 || (!d.lights && g.coins < 8000))
+        throw Error('꽃 축제를 마치고 8,000코인을 모아 주세요.')
+      if (!d.lights) g.coins -= 8000
+      d.lights = d.lights === 1 ? 2 : 1
+      v.page = ''
+      break
+    case 'collect':
+      if (!c.pending) throw Error('이미 받은 보상이에요.')
+      message = '오프라인 보상 · 코인 +' + c.pending
+      g.coins += c.pending
+      c.pending = 0
+      v.page = ''
+      break
+    case 'buy':
+    case 'ad':
+      if (op === 'ad') ticket = ad.prepare(m, c.day)
+      v.focus = op === 'ad' ? -1 : id
+      v.page = 'confirm'
+      dirty = particles = false
+      break
+    case 'success':
+    case 'cancel':
+    case 'failure':
+      if (old !== 'confirm') return
+      v.page = 'mock'
+      if (v.focus < 0) {
+        if (!ticket) throw Error('새 광고를 선택하세요.')
+        ad.complete(m, g, c.day, ticket, op)
+        ticket = undefined
+        message = '보상으로 코인 ' + adValue + '개를 받았어요.'
+      } else {
+        const receipt = billing.buy(m, products[v.focus].sku, op)
+        if (!save()) return
+        message = grant(m, g, receipt) ? '모의 상품을 받았어요.' : '이미 받은 상품이에요.'
+      }
+      break
+    case 'restore': {
+      const n = billing.restore(m).filter((r) => grant(m, g, r)).length
+      message = n ? '상품 ' + n + '건을 복원했어요.' : '새로 복원할 상품이 없어요.'
+      break
+    }
+    default:
+      return
+  }
+  if (dirty && !save()) return
+  if (message) toast(message)
+  if (particles) {
+    const b = target.getBoundingClientRect()
+    effects(
+      party ? innerWidth / 2 : b.left + b.width / 2,
+      party ? innerHeight / 2 : b.top + b.height / 2,
+      wet,
+      party,
+    )
+  }
+  display(true, old === v.page)
+}
+document.addEventListener('click', (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]')
+  if (!target && e.target !== $('shade')) return
+  if (!v || (v.page === 'locked' && target?.dataset.cmd !== 'retry')) return
+  if (v.page && target && !$('panel').contains(target)) return
+  try {
+    interact(target?.dataset.cmd || 'close', target || $('shade'))
+  } catch (e) {
+    toast((e as Error).message)
+    display(true, true)
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && v?.page && active) interact('close', $('panel'))
+})
+setInterval(() => {
+  if (!active || document.hidden) return
+  const prior = v.c.day,
+    warning = v.c.warning
+  sync()
+  if (performance.now() - lastSave >= 10000 && !save()) return
+  const ev = eventInfo(v.data.game, v.c.now)
+  const signature = ev.status + '/' + ev.seconds
+  if (prior !== v.c.day || warning !== v.c.warning || signature !== lastEvent) {
+    const wasActive = lastEvent.startsWith('active')
+    lastEvent = signature
+    if (ev.status === 'failed' && wasActive && !v.page) v.page = 'event'
+    display(v.page === 'event' || prior !== v.c.day || warning !== v.c.warning, true)
+  } else {
+    let changed = false
+    v.data.game.plots.forEach((p, i) => {
+      if (p?.ready && p.ready <= v.c.now && $('bed' + i).querySelector('.growing')) changed = true
+    })
+    if (changed) display(v.page === 'batch', true)
+    else drawPlots()
+  }
+}, 200)
+wake()

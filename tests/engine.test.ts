@@ -1,0 +1,339 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  act,
+  bouquets,
+  crops,
+  daily,
+  dailyProgress,
+  eventInfo,
+  extra,
+  growSeconds,
+  missions,
+  newGame,
+  sellPrice,
+  stages,
+  story,
+  upgrades,
+  validGame,
+} from '../src/engine.ts'
+import type { Action, Game, Need } from '../src/engine.ts'
+
+const start = 1_800_000_000_000
+const total = (ns: number[]) => ns.reduce((s, n) => s + n, 0)
+
+// Reject invalid actions before spending coins, ingredients or one-shot flags.
+function refused(g: Game, a: Action, now = start, day = 100) {
+  const old = structuredClone(g)
+  assert.throws(() => act(g, a, now, day))
+  assert.deepEqual(g, old)
+}
+
+function run(passive = false) {
+  const g = newGame()
+  let now = start,
+    day = 100,
+    actions = 0,
+    seedCosts = 0,
+    gateCosts = 0
+  let minCoins = g.coins
+  function play(type: Action['type'], id?: number) {
+    if (type === 'plot' && !g.plots[id!]) seedCosts += crops[g.selected].cost
+    if (type === 'shop' || type === 'land' || type === 'greenhouse' || type === 'stage') {
+      gateCosts += upgrades(g).find((o) => o.type === type)!.cost
+    }
+    act(g, { type, id } as Action, now, day)
+    minCoins = Math.min(minCoins, g.coins)
+    actions++
+    now += 120
+    assert.ok(validGame(g), 'invalid save after ' + type + ' ' + (id ?? ''))
+  }
+  function flower(id: number) {
+    if (g.selected !== id) play('select', id)
+    const slot = g.plots.indexOf(null)
+    assert.ok(slot >= 0)
+    play('plot', slot)
+    play('plot', slot)
+    if (passive) now = g.plots[slot]!.ready
+    for (let i = 0; g.plots[slot]!.ready > now; i++) {
+      assert.ok(i < 4)
+      play('plot', slot)
+    }
+    play('plot', slot)
+  }
+  function gather(needs: Need[]) {
+    for (const n of needs) {
+      while (g.stock[n.id] < n.count) {
+        if (n.id < crops.length) flower(n.id)
+        else {
+          gather(bouquets[n.id - crops.length].needs)
+          play('craft', n.id)
+        }
+      }
+    }
+  }
+  function claimAll() {
+    for (const m of missions(g)) {
+      if (m.count >= m.target && !g.claimed.includes(m.id)) play('claim', m.id)
+    }
+  }
+  function campaign() {
+    play('plot', 0)
+    play('plot', 1)
+    play('plot', 2)
+    play('plot', 4)
+    now += 3000
+    play('plot', 4)
+    const regions = []
+    const visitors = new Set<string>()
+    const requests = new Set<string>()
+    for (let chapter = 0; chapter < stages.length; chapter++) {
+      assert.equal(g.stage, chapter)
+      for (let i = 0; i < 6; i++) {
+        const order = story(g)!
+        visitors.add(order.customer)
+        requests.add(order.title)
+        gather(order.needs)
+        play('deliver')
+        claimAll()
+      }
+      assert.equal(story(g), null)
+      refused(g, { type: 'deliver' })
+      if (chapter < stages.length - 1) {
+        for (const option of upgrades(g)) {
+          if (option.type !== 'stage' && !option.locked && !option.max) play(option.type)
+        }
+        play('stage')
+      }
+      regions.push(g.coins)
+    }
+    assert.equal(visitors.size, 8)
+    assert.equal(requests.size, 36)
+    return { actions, minCoins, regions, seedCosts, gateCosts }
+  }
+  return {
+    g,
+    play,
+    flower,
+    gather,
+    claimAll,
+    campaign,
+    nextDay: () => day++,
+    day: () => day,
+    now: () => now,
+  }
+}
+
+test('36 story orders, 5 area gates, 8 facility upgrades and 23 discoveries on story and mission income alone', (t) => {
+  const { g, campaign } = run()
+  const results = campaign()
+  assert.ok(results.minCoins >= 0)
+  assert.deepEqual([g.stage, g.shop, g.greenhouse, g.plots.length], [5, 3, 3, 12])
+  assert.deepEqual([g.orders, g.dailyTotal, g.extras, g.wins], [36, 0, 0, 0])
+  assert.equal(g.harvested.filter(Boolean).length, 15)
+  assert.equal(g.crafted.filter(Boolean).length, 8)
+  assert.ok(g.gems >= 30)
+  for (const option of upgrades(g)) {
+    assert.ok(option.max)
+    refused(g, { type: option.type })
+  }
+  t.diagnostic(
+    JSON.stringify({
+      ...results,
+      coins: g.coins,
+      gems: g.gems,
+      harvested: total(g.harvested),
+      crafted: total(g.crafted),
+      claims: g.claimed.length,
+    }),
+  )
+})
+
+test('all 50 goals with 7 daily rolls, 50 repeat deliveries, 30 harvest events and full mastery', (t) => {
+  const { g, campaign, play, gather, flower, claimAll, nextDay, day, now } = run()
+  campaign()
+  for (let i = 0; i < 7; i++) {
+    for (let j = 0; j < 3; j++) {
+      assert.equal(dailyProgress(g, day()), j)
+      gather(daily(g, day())!.needs)
+      play('daily')
+    }
+    assert.equal(daily(g, day()), null)
+    refused(g, { type: 'daily' }, now(), day())
+    refused(g, { type: 'daily' }, now(), day() - 1)
+    nextDay()
+  }
+  for (let i = 0; i < 50; i++) {
+    gather(extra(g).needs)
+    play('extra')
+  }
+  for (let i = 0; i < 30; i++) {
+    play('start')
+    const { crop, target } = eventInfo(g, now())
+    for (let j = 0; j < target; j++) flower(crop)
+    assert.equal(eventInfo(g, now()).status, 'won')
+    play('finish')
+  }
+  while (total(g.crafted) < 120) {
+    gather(bouquets[0].needs)
+    play('craft', crops.length)
+  }
+  for (const id of crops.keys()) while (g.harvested[id] < 100) flower(id)
+  claimAll()
+  assert.equal(g.claimed.length, 50)
+  assert.equal(g.claimed.length, missions(g).length)
+  for (const id of g.claimed) refused(g, { type: 'claim', id })
+  assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  t.diagnostic(
+    JSON.stringify({
+      wins: g.wins,
+      harvested: total(g.harvested),
+      crafted: total(g.crafted),
+      dailies: g.dailyTotal,
+      extras: g.extras,
+      claims: g.claimed.length,
+    }),
+  )
+})
+
+test('the garden is always recoverable with free daisy seeds and no coins', () => {
+  const g = newGame()
+  g.coins = 0
+  act(g, { type: 'select', id: 1 }, start, 1)
+  refused(g, { type: 'plot', id: 3 })
+  act(g, { type: 'select', id: 0 }, start, 1)
+  for (const id of [3, 5]) act(g, { type: 'plot', id }, start, 1)
+  assert.ok(g.plots.every(Boolean))
+  const watered = start + 600_000
+  act(g, { type: 'plot', id: 3 }, watered, 1)
+  assert.equal(g.plots[3]!.ready, watered + 3000)
+  act(g, { type: 'plot', id: 3 }, watered + 3000, 1)
+  assert.equal(g.stock[0], 1)
+  act(g, { type: 'sell', id: 0 }, watered + 3001, 1)
+  assert.equal(g.coins, 5)
+  refused(g, { type: 'sell', id: 0 })
+  assert.ok(validGame(g))
+})
+
+test('missing ingredients, locks, insufficient funds, unknown items and duplicates never mutate state', () => {
+  const g = newGame()
+  for (const type of ['shop', 'greenhouse', 'land', 'stage', 'deliver', 'finish'] as const)
+    refused(g, { type })
+  for (const type of ['plot', 'select', 'craft', 'claim', 'sell'] as const) {
+    for (const id of [-1, NaN, 0.5, 12345]) refused(g, { type, id })
+  }
+  refused(g, { type: 'select', id: 3 })
+  refused(g, { type: 'craft', id: 1 })
+  refused(g, { type: 'claim', id: 0 })
+  act(g, { type: 'plot', id: 0 }, start, 1)
+  act(g, { type: 'claim', id: 0 }, start, 1)
+  refused(g, { type: 'claim', id: 0 })
+  act(g, { type: 'plot', id: 4 }, start, 1)
+  act(g, { type: 'plot', id: 4 }, start + 3000, 1)
+  refused(g, { type: 'craft', id: 15 })
+  act(g, { type: 'plot', id: 1 }, start + 3000, 1)
+  act(g, { type: 'craft', id: 15 }, start + 3000, 1)
+  refused(g, { type: 'craft', id: 15 })
+  assert.deepEqual(g.stock.slice(0, 3), [0, 0, 0])
+  assert.equal(g.stock[15], 1)
+  act(g, { type: 'sell', id: 15 }, start + 3000, 1)
+  assert.equal(g.coins, 60 + 11 + sellPrice(g, 15))
+  assert.equal(g.stock[15], 0)
+  assert.ok(validGame(g))
+})
+
+test('failed harvest round is retryable, deadline is exclusive, victory survives reload until claimed once', () => {
+  let g = newGame()
+  act(g, { type: 'start' }, start, 1)
+  refused(g, { type: 'start' })
+  const end = g.event!.end
+  act(g, { type: 'plot', id: 0 }, end, 1)
+  assert.equal(g.event!.count, 0)
+  assert.equal(eventInfo(g, end).status, 'failed')
+  refused(g, { type: 'finish' }, end)
+  act(g, { type: 'start' }, end, 1)
+  for (let i = 0; i < 5; i++) {
+    for (const ms of [0, 10, 3010]) act(g, { type: 'plot', id: 3 }, end + 4000 * i + ms, 1)
+  }
+  g = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(g))
+  const late = end + 90_000
+  assert.equal(eventInfo(g, late).status, 'won')
+  refused(g, { type: 'start' }, late)
+  act(g, { type: 'finish' }, late, 1)
+  assert.deepEqual([g.coins, g.gems, g.wins], [100, 1, 1])
+  refused(g, { type: 'finish' }, late)
+})
+
+test('all crops yield positive margins and all bouquets sell above the bundled flowers at every shop level', () => {
+  const g = newGame()
+  for (g.shop = 0; g.shop < 4; g.shop++) {
+    for (const [id, crop] of crops.entries()) assert.ok(sellPrice(g, id) > crop.cost)
+    for (const [i, recipe] of bouquets.entries()) {
+      const revenue = recipe.needs.reduce(
+        (n, ingredient) => n + sellPrice(g, ingredient.id) * ingredient.count,
+        0,
+      )
+      assert.ok(sellPrice(g, i + crops.length) > revenue)
+      assert.ok(recipe.needs.every((n) => crops[n.id].stage <= recipe.stage))
+    }
+  }
+  g.greenhouse = 3
+  assert.equal(growSeconds(g, 14), 50)
+})
+
+test('reject impossible production, malformed flags, corrupt clocks, invalid locks and forged mission claims', () => {
+  const g = newGame()
+  const bad = [
+    null,
+    0,
+    {},
+    { ...g, coins: NaN },
+    { ...g, gems: -1 },
+    { ...g, stock: [] },
+    { ...g, plots: [null] },
+    { ...g, dailyCount: 4 },
+    { ...g, claimed: [0] },
+    { ...g, claimed: [1, 1] },
+    { ...g, orders: 1 },
+    { ...g, selected: 14 },
+    { ...g, greenhouse: 3 },
+    { ...g, stage: 4 },
+    { ...g, claimed: [9999] },
+    { ...g, event: { start, end: start + 50000, count: 5, crop: 0, target: 5 } },
+    { ...g, plots: [{ crop: 0, ready: -10 }, ...g.plots.slice(1)] },
+    { ...g, harvested: Array(15).fill(100) },
+    { ...g, stock: Array(23).fill(1) },
+  ]
+  for (const state of bad) assert.equal(validGame(state), false)
+})
+
+test('letting all flowers grow without care taps also reaches the same ending', () => {
+  const passive = run(true)
+  const active = run()
+  const wait = passive.campaign()
+  const tend = active.campaign()
+  assert.ok(wait.actions < tend.actions)
+  assert.ok(passive.now() > active.now())
+  assert.deepEqual(passive.g, active.g)
+})
+
+test('all daily and regular order variants request unlocked items and pay more than individual sales', () => {
+  const g = newGame()
+  const products = [...crops, ...bouquets]
+  for (const stage of stages.keys()) {
+    g.stage = stage
+    const check = (order: NonNullable<ReturnType<typeof daily>>) => {
+      const needs = order.needs
+      assert.equal(new Set(needs.map((n) => n.id)).size, needs.length)
+      assert.ok(needs.every((n) => n.count > 0 && products[n.id].stage <= g.stage))
+      assert.ok(order.coins > total(needs.map((n) => n.count * sellPrice(g, n.id))))
+    }
+    for (let day = 0; day < 365; day++) {
+      g.dailyDay = day
+      for (g.dailyCount = 0; g.dailyCount < 3; g.dailyCount++) check(daily(g, day)!)
+      g.extras = day
+      check(extra(g))
+    }
+  }
+})

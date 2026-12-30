@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#9adce7" />
+    <meta
+      name="description"
+      content="꽃을 가꾸고 손님의 사연에 어울리는 꽃다발을 만들어 여섯 마을을 이어 보세요."
+    />
+    <link rel="icon" type="image/svg+xml" href="./bloom.svg" />
+    <title>Bloom Haven · 작은 꽃집</title>
+  </head>
+  <body>
+    <main id="home">
+      <div id="scene">
+        <div id="landscape"></div>
+        <div id="plots"></div>
+        <div id="hud"></div>
+        <div id="places"></div>
+      </div>
+      <aside id="guide"></aside>
+      <section id="work"></section>
+      <nav id="nav" aria-label="메뉴"></nav>
+    </main>
+    <div id="shade" hidden>
+      <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title"></section>
+    </div>
+    <div id="fx" aria-hidden="true"></div>
+    <output id="toast" role="status"></output>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
