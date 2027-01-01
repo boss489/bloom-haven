@@ -1,3 +1,4 @@
+import { exchangeLink, exchangePage } from './exchangeView.ts'
 import { btn } from './button.ts'
 import { labLink, labPage } from './lab.ts'
 import { onShelf, shelfEntry, shelfPage } from './shelf.ts'
@@ -59,6 +60,7 @@ export type View = {
   status: string
   page: string
   focus: number
+  exchangeDraft?: { id: number; flowers: number[] }
   batchCount?: number
   seedFromBatch?: boolean
   step?: number
@@ -409,7 +411,7 @@ function orders(g: Game, v: View) {
     .join('')}</div>`
   const inside = '<div class="inside">' + interior(g.shop, v.data.market.decor) + '</div>'
   const heading = typeof active !== 'string' ? status : '<p>' + status + '</p>'
-  const tools = `<div class="row">${btn('open:craft', '꽃다발 만들기', 'alt') + btn('open:bag', '재고 판매', 'alt')}</div>`
+  const tools = `<div class="row">${btn('open:craft', '꽃다발 만들기', 'alt') + btn('open:bag', '재고 판매', 'alt')}</div>${exchangeLink(g)}`
   if (!o) {
     const more =
       active === 'daily'
@@ -838,6 +840,8 @@ const titles: Record<string, string> = {
   print: '둘이 찍은 기념사진',
   all: '꽃다발 작업대',
   reserve: '주문용 재고 확인',
+  exchange: '꽃바구니 장터',
+  exchangeDesign: '꽃바구니 꾸리기',
   album: '축제 후 · 이웃 엽서',
   route: '이웃 이야기',
   note: '감사 엽서',
@@ -905,6 +909,12 @@ export function panel(v: View) {
         return v.page === 'note' && v.step !== undefined
           ? notePage(g, v.focus, v.step)
           : routePage(g, v.focus)
+      case 'exchange':
+      case 'exchangeDesign': {
+        const draft = v.exchangeDraft
+        const o = current(g, c, d.pin)
+        return exchangePage(g, v.page === 'exchangeDesign' ? draft?.id : undefined, draft?.flowers ?? [], o ? requirements(g, o.needs) : [])
+      }
       case 'orders':
         return orders(g, v)
       case 'recipe':

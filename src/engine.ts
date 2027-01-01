@@ -2,6 +2,7 @@ import { neighbors } from './letters.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { design, takeFairPhoto, validExhibits, type DesignAction, type Exhibit } from './exhibition.ts'
 import { study, validResearch, type Cross, type Research } from './research.ts'
+import { doExchange, exchangeSpent, type ExchangeAction, type ExchangeRecord } from './exchange.ts'
 import { doJournal, validJournal, type JournalAction, type JournalState } from './journal.ts'
 
 export type Need = { id: number; count: number }
@@ -37,6 +38,7 @@ export type Game = {
   fairPhoto?: number[][]
   research?: Research
   journal?: JournalState
+  exchanges?: ExchangeRecord[]
   extras: number
   claimed: number[]
   dailyDay: number
@@ -52,6 +54,7 @@ type UpgradeType = 'shop' | 'greenhouse' | 'land' | 'stage'
 export type Action =
   | DesignAction
   | JournalAction
+  | ExchangeAction
   | { type: 'study' | 'cross'; cross: Cross }
   | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
@@ -561,6 +564,8 @@ function reward(g: Game, prize: { coins: number; gems: number }) {
 export function act(g: Game, a: Action, now: number, day: number): string {
   if (!integer(now) || !integer(day)) throw Error('시간을 확인해 주세요.')
   switch (a.type) {
+    case 'exchange':
+      return doExchange(g, a)
     case 'journalStart':
     case 'journalClaim':
     case 'journalCancel':
@@ -769,6 +774,9 @@ export function validGame(value: unknown): value is Game {
   if (!validJournal(g)) return false
   const produced = [...g.harvested, ...g.crafted]
   const spent = [...g.stock]
+  const exchanged = exchangeSpent(g)
+  if (!exchanged) return false
+  for (const n of exchanged) spent[n.id] += n.count
   for (let i = 0; i < g.orders; i++) {
     for (const n of chapters[i].needs) spent[n.id] += n.count
   }

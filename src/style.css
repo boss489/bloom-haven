@@ -1743,3 +1743,32 @@ button .postcard {
 .forecastRow .flower { width: 30px; height: 30px; }
 .forecastRow b { font-size: 13px; }
 .forecastRow span { font-size: 12px; color: #31644c; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Local market baskets: real stock, flexible layout, visible three constraints. */
+.exchangeCards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.exchangeCard { text-align:center; display:grid; justify-items:center; align-content:start; gap:5px; margin:0; }
+.exchangeCard .basketMedal { width:60px; height:60px; }
+.exchangeCard.locked .basketMedal { filter:grayscale(1); opacity:.45; }
+.exchangeCard h3 { font-size:.94rem; margin:0; }
+.exchangeCard small { line-height:1.3; }
+.exchangeCard button { min-height:44px; }
+.basketMedal { width:66px; height:66px; flex:none; }
+.basketSlots { display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); gap:4px; margin:8px 0; }
+.basketSlot { min-width:44px; min-height:48px; display:grid; place-items:center; padding:2px; border-radius:12px; border:1px solid #c29b79; background:#fff8dc; color:#97683e; }
+.basketSlot svg { width:38px; height:38px; }
+.basketSlot.empty { border-style:dashed; opacity:.8; font-weight:bold; }
+.basketMetrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:8px 0; }
+.basketMetrics span { display:grid; text-align:center; background:#f7e7cc; color:#624d38; padding:6px 2px; border-radius:9px; font-size:.73rem; }
+.basketMetrics b { font-size:1rem; }
+.basketMetrics .match { background:#e2edd1; color:#335e32; }
+.basketMetrics .miss { background:#ffdad3; color:#a32f28; }
+.basketCrops { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:6px; }
+.basketCrop { display:flex; gap:5px; align-items:stretch; background:#f7ead5; border-radius:11px; padding:4px; }
+.basketSeed { flex:1; min-width:0; display:flex; align-items:center; text-align:left; gap:5px; min-height:48px; padding:4px; }
+.basketSeed svg { width:36px; height:36px; flex:none; }
+.basketSeed span { min-width:0; display:grid; font-size:.8rem; }
+.basketSeed small { font-size:.7rem; }
+.basketAdd { width:54px; min-height:48px; padding:3px; }
+.basketCrop.short { outline:1px dashed #c45c48; }
+.basketStatus { font-size:.84rem; margin:8px 0; }
+@media(min-width:600px) { .exchangeCards { grid-template-columns:repeat(3,minmax(0,1fr)); } }

@@ -20,7 +20,8 @@ import {
 import { neighbors } from './letters.ts'
 import { onShelf, shelfArt, shelfNeighbor } from './shelf.ts'
 import { nextStep } from './planner.ts'
-import { atRisk, plantOrder, batchQuote, seedBudget } from './planting.ts'
+import { basketQuote, exchangeDone, exchanges } from './exchange.ts'
+import { atRisk, plantOrder, batchQuote, seedBudget, requirements } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
 import { flower } from './art.ts'
 import { garden } from './garden.ts'
@@ -290,7 +291,7 @@ function resume() {
       : old === 'locked' || old === 'confirm' || old === 'reserve' || old === 'away'
         ? ''
         : old || ''
-    v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, step: v?.step, status }
+    v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, step: v?.step, exchangeDraft: v?.exchangeDraft, status }
     if (s.status === 'recovered') toast('백업에서 저장 기록을 복구했어요.')
     if (temporary) toast(status + ' · 기존 저장은 덮어쓰지 않아요.')
   } else if (v.page === 'locked') v.page = ''
@@ -710,6 +711,39 @@ function interact(cmd: string, target: HTMLElement) {
       }
       scroll = pending.scroll
       v.page = pending.from
+      break
+    }
+    case 'exchangePick':
+      if (old !== 'exchange' || !Number.isInteger(id) || id < 0 || id > g.stage || !exchanges[id]) return
+      if (v.exchangeDraft?.id !== id) v.exchangeDraft = { id, flowers: [] }
+      v.page = 'exchangeDesign'
+      dirty = particles = false
+      break
+    case 'exchangeAdd':
+    case 'exchangeRemove':
+    case 'exchangeClear':
+    case 'exchangeDeliver': {
+      const draft = v.exchangeDraft
+      if (old !== 'exchangeDesign' || !draft || exchangeDone(g, draft.id)) return
+      const b = exchanges[draft.id]
+      if (op === 'exchangeAdd') {
+        const flowers = [...draft.flowers, id]
+        if (!basketQuote(g, draft.id, flowers) || flowers.filter(crop => crop === id).length > b.max) return
+        draft.flowers = flowers
+      } else if (op === 'exchangeRemove') {
+        if (!Number.isInteger(id) || id < 0 || id >= draft.flowers.length) return
+        draft.flowers.splice(id, 1)
+      } else if (op === 'exchangeClear') draft.flowers = []
+      else {
+        const order = current(g, c, d.pin)
+        const quote = basketQuote(g, draft.id, draft.flowers, order ? requirements(g, order.needs) : [])
+        if (!quote?.ready) throw Error('교환 조건과 주문용 재고를 다시 확인해 주세요.')
+        message = run({ type: 'exchange', id: draft.id, flowers: draft.flowers })
+        party = true
+        clip = 'order'
+        break
+      }
+      dirty = particles = false
       break
     }
     case 'journalStart':
