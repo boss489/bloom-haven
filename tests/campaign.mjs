@@ -164,6 +164,18 @@ try {
       await touch('#panel header', 'close')
       const next = await state()
       assert.equal(next.stage, number / 6)
+      if (next.plots.length > g.plots.length) {
+        await page.setViewportSize({ width: 320, height: 480 })
+        const insets = await page.addStyleTag({ content: ':root{--safeT:30px;--safeB:20px}' })
+        const targets = await page.locator('#plots .plot').evaluateAll(buttons => buttons.map(b => {
+          const r = b.getBoundingClientRect()
+          const exposed = b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          return exposed && r.width >= 44 && r.height >= 44
+        }))
+        assert.deepEqual(targets, Array(next.plots.length).fill(true), 'compact expanded garden')
+        await insets.evaluate(el => el.remove())
+        await page.setViewportSize({ width: 390, height: 844 })
+      }
       visited.push(next.coins)
       console.log('Area', next.stage + 1, 'orders', number, 'coins', next.coins)
     }

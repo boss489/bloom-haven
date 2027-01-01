@@ -1252,11 +1252,29 @@ body.still *:after {
   #home {
     grid-template-rows: minmax(0, 1fr) 44px 128px 54px;
   }
+  #scene {
+    container-type: size;
+  }
   /* Reserve the two rows of garden controls even with safe-area padding. */
   #plots.size6,
   #plots.size9,
   #plots.size12 {
     top: max(100px, 44%);
+  }
+  /* Measure the space left after safe areas. Three rows need 44px per bed. */
+  @container (min-width: 320px) and (max-height: 245px) {
+    #plots.size9 {
+      grid-template-columns: repeat(5, 1fr);
+    }
+    #plots.size12 {
+      grid-template-columns: repeat(6, 1fr);
+      inset-inline: 5%;
+    }
+    #plots:not(.size6) .plus {
+      width: 22px;
+      height: 22px;
+      font-size: 18px;
+    }
   }
 }
 .cash .price {
