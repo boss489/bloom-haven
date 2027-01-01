@@ -1,3 +1,4 @@
+import { sound } from './sound.ts'
 import {
   crops,
   bouquets,
@@ -406,6 +407,7 @@ export function panel(v: View) {
  ${c.warning ? '<p>시계가 크게 바뀌어 시간 보상을 잠시 멈췄어요. 기기의 날짜와 시간을 확인해 주세요. 재배는 계속할 수 있어요.</p>' : ''}
  <p>오프라인 3분마다 1코인, 최대 80개. 20초 플레이하면 적립 한도가 다시 차요. 이틀이 넘으면 꽃만 자라요. 날짜를 연달아 바꾸면 일일 주문과 광고 한도 갱신이 늦어질 수 있어요.</p>
  ${c.pending ? btn('open:away', '오프라인 보상 받기', 'main') : ''}</div>
+ <div class="row">${btn('sound', '게임 소리 · ' + (sound.enabled ? '켜짐' : '꺼짐'), 'alt') + btn('music', '배경 음악 · ' + (sound.enabled && sound.music ? '켜짐' : '꺼짐'), 'alt', !sound.enabled)}</div>
  ${btn('motion', '움직임 효과 · ' + (d.motion ? '켜짐' : '꺼짐'), 'alt full') + btn('vibrate', '진동 · ' + (d.vibrate ? '켜짐' : '꺼짐') + ('vibrate' in navigator ? '' : ' (기기 미지원)'), 'alt full', !('vibrate' in navigator)) + btn('open:help', '꽃밭 안내서', 'alt full') + btn('close', '농장으로', 'main full')}`
       case 'away':
         return `<div class="box center">${flower(16)}<p>자리를 비운 동안 꽃집에 모인 팁이에요.</p>${btn('collect', price(c.pending) + ' 받기', 'main', !c.pending)}</div>`

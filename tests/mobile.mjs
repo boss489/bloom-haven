@@ -284,6 +284,33 @@ async function broken() {
   }
   console.log('single-mirror recovery, double damage, blocked local storage ok')
 }
+async function harvestOnCountdown() {
+  // Keep the batch panel open while ripening coincides with a challenge timer tick.
+  const { page, tap, state } = await mobile(390, 844)
+  const now = Date.now()
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now + 1000)
+  await page.reload()
+  await page.locator('#bed0').waitFor()
+  await page.evaluate(() => {
+    for (const cmd of ['open:event', 'start', 'open:batch', 'many:0', 'many:2', 'many:1']) {
+      document.querySelector('button[data-cmd="' + cmd + '"]').click()
+    }
+  })
+  const harvest = page.locator('[data-cmd="many:0"]')
+  assert.ok(await harvest.isDisabled())
+  await page.clock.runFor(3400)
+  assert.equal(await page.locator('.ripe').count(), 6)
+  assert.match(await harvest.innerText(), /6송이/)
+  assert.ok(await harvest.isEnabled())
+  await page.clock.resume()
+  await tap('many:0')
+  assert.equal((await state()).data.game.event.count, 5)
+  await tap('finish')
+  assert.equal((await state()).data.game.wins, 1)
+  await page.close()
+  console.log('batch harvest on the same tick as the countdown ok')
+}
 async function guided() {
   const { page, tap, state, snap, layout } = await mobile(390, 844)
   const tour = async (...steps) => {
@@ -328,6 +355,7 @@ try {
     if (!process.argv.includes('--sizes')) {
       await journeys()
       await broken()
+      await harvestOnCountdown()
       await guided()
     }
   }

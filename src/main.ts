@@ -1,3 +1,5 @@
+import { sound } from './sound.ts'
+import type { Cue } from './samples.ts'
 import './style.css'
 import { act, newGame, validGame, crops, eventInfo, type Action } from './engine.ts'
 import { plantOrder } from './planting.ts'
@@ -162,6 +164,7 @@ function sync() {
 }
 function conflict() {
   active = false
+  sound.sync(false)
   if (hold) hold()
   hold = undefined
   v.page = 'locked'
@@ -200,7 +203,10 @@ function resume() {
   } else if (v.page === 'locked') v.page = ''
   perf = lastSave = performance.now()
   active = true
-  if (save()) display()
+  if (save()) {
+    sound.sync(true)
+    display()
+  }
 }
 function wake() {
   if (document.hidden || active || requesting) return
@@ -237,6 +243,7 @@ function wake() {
     })
 }
 function sleep() {
+  sound.sync(false)
   if (active) {
     sync()
     save()
@@ -248,6 +255,11 @@ function sleep() {
 document.addEventListener('visibilitychange', () => (document.hidden ? sleep() : wake()))
 window.addEventListener('pagehide', sleep)
 window.addEventListener('pageshow', wake)
+window.addEventListener('storage', (e) => {
+  if (sound.onStorage(e.key) && active && v.page === 'settings') display(true, true)
+})
+// Start decoding on touch-down. The click also handles keyboard input and interruption recovery.
+document.addEventListener('pointerdown', () => sound.unlock(), { passive: true })
 
 function interact(cmd: string, target: HTMLElement) {
   if (cmd === 'retry') {
@@ -264,6 +276,7 @@ function interact(cmd: string, target: HTMLElement) {
     c = v.c,
     old = v.page
   const run = (a: Action) => act(g, a, c.now, c.day)
+  let clip: Cue | undefined
   let message = '',
     party = false,
     wet = false,
@@ -288,6 +301,11 @@ function interact(cmd: string, target: HTMLElement) {
       v.page = 'orders'
       particles = false
       break
+    case 'sound':
+    case 'music':
+      sound.toggle(op === 'sound' ? 'enabled' : 'music')
+      display(true, true)
+      return
     case 'vibrate':
       d.vibrate = !d.vibrate
       break
@@ -303,6 +321,7 @@ function interact(cmd: string, target: HTMLElement) {
     case 'plan': {
       const o = current(g, c, d.pin)
       if (!o) throw Error('주문을 다시 확인해 주세요.')
+      clip = 'plant'
       message = plantOrder(g, o.needs, c.now, c.day)
       v.page = ''
       if (d.guide === 2) d.guide = 3
@@ -319,6 +338,7 @@ function interact(cmd: string, target: HTMLElement) {
         const before = g.plots[i]
         wet = !!before && !before.ready
         message = run({ type: 'plot', id: i })
+        clip = !before ? 'plant' : wet ? 'water' : g.plots[i] ? 'care' : 'pluck'
         if (!before && d.guide === 2) d.guide = 3
         else if (wet && d.guide === 3) d.guide = 4
         else if (before && !g.plots[i] && before.crop === 0 && d.guide === 0) d.guide = 1
@@ -336,6 +356,7 @@ function interact(cmd: string, target: HTMLElement) {
     case 'daily':
     case 'extra':
       message = run({ type: op })
+      clip = 'order'
       if (op === 'deliver') {
         if (d.guide <= 1) d.guide = 2
         if (g.orders === 36) {
@@ -416,6 +437,7 @@ function interact(cmd: string, target: HTMLElement) {
       return
   }
   if (dirty && !save()) return
+  if (clip) sound.play(clip)
   if (message) toast(message)
   if (particles) {
     const b = target.getBoundingClientRect()
@@ -434,6 +456,7 @@ document.addEventListener('click', (e) => {
   if (!v || (v.page === 'locked' && target?.dataset.cmd !== 'retry')) return
   if (v.page && target && !$('panel').contains(target)) return
   try {
+    if (target?.dataset.cmd !== 'sound') sound.unlock()
     interact(target?.dataset.cmd || 'close', target || $('shade'))
   } catch (e) {
     toast((e as Error).message)
@@ -451,18 +474,18 @@ setInterval(() => {
   if (performance.now() - lastSave >= 10000 && !save()) return
   const ev = eventInfo(v.data.game, v.c.now)
   const signature = ev.status + '/' + ev.seconds
-  if (prior !== v.c.day || warning !== v.c.warning || signature !== lastEvent) {
+  const ripe = v.data.game.plots.some(
+    (p, i) => p?.ready && p.ready <= v.c.now && $('bed' + i).querySelector('.growing'),
+  )
+  if (prior !== v.c.day || warning !== v.c.warning || signature !== lastEvent || ripe) {
     const wasActive = lastEvent.startsWith('active')
     lastEvent = signature
     if (ev.status === 'failed' && wasActive && !v.page) v.page = 'event'
-    display(v.page === 'event' || prior !== v.c.day || warning !== v.c.warning, true)
-  } else {
-    let changed = false
-    v.data.game.plots.forEach((p, i) => {
-      if (p?.ready && p.ready <= v.c.now && $('bed' + i).querySelector('.growing')) changed = true
-    })
-    if (changed) display(v.page === 'batch', true)
-    else drawPlots()
-  }
+    // The countdown and a flower can change on the same tick.
+    display(
+      v.page === 'event' || (v.page === 'batch' && ripe) || prior !== v.c.day || warning !== v.c.warning,
+      true,
+    )
+  } else drawPlots()
 }, 200)
 wake()
