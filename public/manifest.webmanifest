@@ -1,0 +1,16 @@
+{
+  "id": "/bloom-haven/",
+  "start_url": "/bloom-haven/",
+  "scope": "/bloom-haven/",
+  "name": "Bloom Haven · 작은 꽃집",
+  "short_name": "작은 꽃집",
+  "description": "꽃을 키우고 이웃에게 꽃다발을 배달해요. 설정에서 파일을 받으면 인터넷 없이도 즐길 수 있어요.",
+  "lang": "ko",
+  "display": "standalone",
+  "background_color": "#92cfbe",
+  "theme_color": "#9adce7",
+  "icons": [
+    { "src": "bloom-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "bloom-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

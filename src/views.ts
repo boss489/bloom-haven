@@ -193,7 +193,7 @@ export function home(v: View) {
  <b>${o.needs.map((n) => itemName(n.id) + ' ' + g.stock[n.id] + '/' + n.count).join(' · ')}</b></button>
  ${btn(ready(g, o.needs) ? delivery(g, pin) : 'open:orders', (ready(g, o.needs) ? '납품' : '주문 보기') + price(o.coins), ready(g, o.needs) ? 'main' : 'honey')}</div>`
     : pin === 'deliver' && g.orders === 36
-      ? `<div class="customer">${btn('open:album', icon('book') + '이웃 엽서 ' + tally(g), 'albumLink') + btn('open:win', '축제 보기', 'main')}</div>`
+      ? `<div class="customer">${btn('open:album', '이웃 엽서<small>' + tally(g) + '</small>', 'albumLink') + btn('open:studio', '특별 의뢰<small>사진 ' + photoTally(g) + '</small>', 'albumLink') + btn('open:win', '축제 보기', 'main')}</div>`
       : `<div class="customer">${icon('star')}<b>${pin === 'daily' ? '오늘의 주문 완료' : here(g) + ' 주문 완료'}</b>${pin === 'daily' ? btn('open:orders', '다른 주문', 'main') : btn('open:grow', '다음 지역', 'main')}</div>`
   const seed = crops[g.selected]
   const deck = `<div class="deck">${btn('open:seeds', flower(g.selected) + `<span><small>씨앗 선택  ›</small><b>${seed.name}</b>${seed.cost ? price(seed.cost) : '무료'} · ${growSeconds(g, g.selected)}초</span>`, 'picker')}
@@ -624,6 +624,7 @@ const titles: Record<string, string> = {
   store: '상점',
   mock: '상점',
   settings: '설정',
+  offline: '오프라인 플레이',
   away: '다시 오셨네요!',
   help: '꽃밭 안내서',
   craft: '꽃다발 작업대',
@@ -701,10 +702,23 @@ export function panel(v: View) {
           .join(' · ')}</p>${btn('open:seeds', '새 씨앗 보기', 'main')}</div>`
       case 'win':
         return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${studioLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
+      case 'offline':
+        return `<div id="offline">
+ ${btn('open:settings', '‹ 설정', 'link')}
+ <div class="box highlight"><h3 id="network" role="status"></h3>
+ <p>${v.status ? '임시 플레이 중에는 진행 기록을 저장할 수 없어요. 창을 닫으면 이번 진행은 사라져요.' : '꽃밭과 손님 이야기, 그림과 소리를 받아 두면 인터넷 없이도 플레이할 수 있어요. 약 1MB가 필요해요.'}</p>
+ <p id="download-note" role="status"></p>
+ ${btn('offline:download', '오프라인 파일 받기', 'main full') + btn('offline:apply', '저장하고 새 버전으로 열기', 'main full')}</div>
+ <div class="box"><h3>홈 화면에 추가</h3>
+ <p>브라우저 메뉴에서 ‘앱 설치’나 ‘홈 화면에 추가’를 선택하세요. iPhone에서는 Safari의 공유 메뉴를 열어 보세요.</p>
+ ${btn('offline:install', '꽃집 설치', 'alt full')}
+ <small>진행 기록은 브라우저나 앱마다 다를 수 있어요. 홈 화면에서 처음 열 때 오프라인 준비 상태를 확인해 주세요. 사이트 데이터를 지우면 진행 기록도 사라져요.</small></div>
+ ${btn('offline:clear', '오프라인 파일만 지우기', 'link full')}</div>`
       case 'settings':
-        return `<div class="box"><h3>${v.status || '이 브라우저에 자동 저장 중'}</h3><p>${here(g)} · 주문 ${g.orders}/36 · 저장 버전 1</p>
+        return `${btn('open:offline', '오프라인 · 홈 화면에 추가 ›<small id="network"></small>', 'alt full offlineLink')}
+ <div class="box"><h3>${v.status || '이 브라우저에 자동 저장 중'}</h3><p>${here(g)} · 주문 ${g.orders}/36 · 저장 버전 1</p>
  ${c.warning ? '<p>시계가 크게 바뀌어 시간 보상을 잠시 멈췄어요. 기기의 날짜와 시간을 확인해 주세요. 재배는 계속할 수 있어요.</p>' : ''}
- <p>오프라인 3분마다 1코인, 최대 80개. 20초 플레이하면 적립 한도가 다시 차요. 이틀이 넘으면 꽃만 자라요. 날짜를 연달아 바꾸면 일일 주문과 광고 한도 갱신이 늦어질 수 있어요.</p>
+ <p>꽃집을 비운 동안 3분마다 1코인, 최대 80개. 20초 플레이하면 적립 한도가 다시 차요. 이틀이 넘으면 꽃만 자라요. 날짜를 연달아 바꾸면 일일 주문과 광고 한도 갱신이 늦어질 수 있어요.</p>
  ${c.pending ? btn('open:away', '오프라인 보상 받기', 'main') : ''}</div>
  <div class="row">${btn('sound', '게임 소리 · ' + (sound.enabled ? '켜짐' : '꺼짐'), 'alt') + btn('music', '배경 음악 · ' + (sound.enabled && sound.music ? '켜짐' : '꺼짐'), 'alt', !sound.enabled)}</div>
  ${btn('motion', '움직임 효과 · ' + (d.motion ? '켜짐' : '꺼짐'), 'alt full') + btn('vibrate', '진동 · ' + (d.vibrate ? '켜짐' : '꺼짐') + ('vibrate' in navigator ? '' : ' (기기 미지원)'), 'alt full', !('vibrate' in navigator)) + btn('open:help', '꽃밭 안내서', 'alt full') + btn('close', '농장으로', 'main full')}`
@@ -716,5 +730,5 @@ export function panel(v: View) {
  <h3>3 · 여섯 마을에 꽃길 놓기</h3><p>지역마다 주문 6건을 마치고 시설을 키우면 다음 지역이 열려요. 마지막 주문을 마치면 꽃 축제가 열려요!</p></div>${btn('close', '알겠어요', 'main full')}`
     }
   }
-  return `<header><h2 id="title">${titles[v.page] || '안내'}</h2>${v.page !== 'locked' ? btn('close', '×', 'close', false, '닫기') : ''}</header><div class="sheet">${content()}</div>`
+  return `<header><h2 id="title" tabindex="-1">${titles[v.page] || '안내'}</h2>${v.page !== 'locked' ? btn('close', '×', 'close', false, '닫기') : ''}</header><div class="sheet">${content()}</div>`
 }

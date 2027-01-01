@@ -571,6 +571,7 @@ h3 {
   height: 52%;
   filter: drop-shadow(0 2px #dda96c80);
 }
+.update .gearBtn:after,
 .dot:after {
   content: '';
   position: absolute;
@@ -582,6 +583,10 @@ h3 {
   border: 2px solid white;
   box-shadow: 0 1px #914630;
   border-radius: 50%;
+}
+.update .gearBtn:after {
+  top: 0;
+  right: 0;
 }
 #shade {
   position: fixed;
@@ -1188,18 +1193,34 @@ body.still *:after {
   max-height: 17%;
   filter: drop-shadow(0 2px 1px #61443244);
 }
-.albumLink {
+.albumLink,
+.offlineLink {
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 7px;
+  gap: 2px;
+}
+.albumLink {
   height: 100%;
   flex: 1;
   color: var(--leaf);
 }
-.albumLink svg {
-  width: 36px;
-  height: 36px;
+.albumLink + .albumLink {
+  border-left: 1px solid #e6c996;
+}
+.albumLink small {
+  font-size: 12px;
+  line-height: 1.1;
+}
+#offline .main:not(:disabled) {
+  background: #287553;
+}
+#network {
+  color: #256347;
+}
+#download-note:empty {
+  display: none;
 }
 .neighbors {
   display: grid;

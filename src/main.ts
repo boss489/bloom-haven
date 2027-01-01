@@ -1,3 +1,4 @@
+import { offlineAction, showOffline } from './offline.ts'
 import { sound } from './sound.ts'
 import type { Cue } from './samples.ts'
 import './style.css'
@@ -120,7 +121,9 @@ function effects(x: number, y: number, water = false, celebrate = false) {
 function set(id: string, html: string) {
   const el = $(id)
   if (previousHtml.get(id) !== html) {
+    const cmd = el.contains(document.activeElement) && (document.activeElement as HTMLElement).dataset.cmd
     el.innerHTML = html
+    if (cmd) el.querySelector<HTMLElement>('[data-cmd="' + cmd + '"]')?.focus({ preventScroll: true })
     previousHtml.set(id, html)
   }
 }
@@ -138,12 +141,18 @@ function drawPlots() {
     const bed = $('bed' + i),
       state = p ? p.crop + '|' + p.ready + '|' + left : 'empty' + g.selected
     if (bed.dataset.state !== state) {
+      const focused = bed.contains(document.activeElement)
       bed.innerHTML = plot(g, v.c, i)
+      if (focused) bed.querySelector('button')?.focus({ preventScroll: true })
       bed.dataset.state = state
     }
   })
 }
+let opener: HTMLElement | null = null
 function display(refreshPanel = true, keep = false) {
+  const focused = document.activeElement as HTMLElement | null
+  const wasOpen = !$('shade').hidden
+  if (!wasOpen && v.page) opener = focused
   const d = v.data,
     g = d.game
   document.body.classList.toggle('still', !d.motion)
@@ -172,7 +181,16 @@ function display(refreshPanel = true, keep = false) {
     if (v.page) {
       $('panel').innerHTML = panel(v)
       document.querySelector('.sheet')!.scrollTop = y
-    } else $('panel').replaceChildren()
+      if (v.page === 'offline' || v.page === 'settings')
+        showOffline(!temporary && eventInfo(g, v.c.now).status !== 'active')
+      const before = keep && focused?.dataset.cmd
+      const same = before && $('panel').querySelector<HTMLElement>('[data-cmd="' + before + '"]:enabled')
+      const destination = same || $('title')
+      destination.focus({ preventScroll: true })
+    } else {
+      $('panel').replaceChildren()
+      if (wasOpen) opener?.focus({ preventScroll: true })
+    }
   }
 }
 function sync() {
@@ -199,6 +217,7 @@ function save() {
   if (status === 'unavailable') {
     temporary = true
     v.status = '저장 불가 · 임시 플레이'
+    if (v.page === 'offline' || v.page === 'settings') display(true, true)
     toast('저장 공간을 확인하세요. 현재 진행은 이 탭에만 남아요.')
   }
   return true
@@ -372,6 +391,13 @@ function interact(cmd: string, target: HTMLElement) {
       message = run({ type: 'display', id: arg === 'off' ? null : id })
       v.page = ''
       break
+    case 'offline':
+      void offlineAction(arg, () => {
+        if (!active || temporary || document.hidden || v.page !== 'offline') return false
+        sync()
+        return eventInfo(v.data.game, v.c.now).status !== 'active' && save() && !temporary
+      })
+      return
     case 'sound':
     case 'music':
       sound.toggle(op === 'sound' ? 'enabled' : 'music')
@@ -569,7 +595,19 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && v?.page && active) interact('close', $('panel'))
+  if (!v?.page) return
+  if (e.key === 'Escape' && active) interact('close', $('panel'))
+  if (e.key === 'Tab') {
+    const controls = $('panel').querySelectorAll<HTMLButtonElement>('button:enabled:not([hidden])')
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    const from = document.activeElement
+    const wrap = e.shiftKey ? (from === first || from === $('title')) && last : from === last && first
+    if (wrap) {
+      e.preventDefault()
+      wrap.focus()
+    }
+  }
 })
 setInterval(() => {
   if (!active || document.hidden) return
@@ -592,7 +630,11 @@ setInterval(() => {
     if (ev.status === 'failed' && wasActive && !v.page) v.page = 'event'
     // The countdown and a flower can change on the same tick.
     display(
-      v.page === 'event' || (v.page === 'batch' && ripe) || prior !== v.c.day || warning !== v.c.warning,
+      v.page === 'event' ||
+        (v.page === 'offline' && wasActive && ev.status !== 'active') ||
+        (v.page === 'batch' && ripe) ||
+        prior !== v.c.day ||
+        warning !== v.c.warning,
       true,
     )
   } else drawPlots()

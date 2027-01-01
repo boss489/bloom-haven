@@ -13,9 +13,12 @@
     "test:campaign": "node tests/campaign.mjs",
     "test:letters": "node tests/campaign.mjs --letters",
     "test:commissions": "node tests/campaign.mjs --letters --commissions",
-    "test:audio": "node tests/audio.mjs"
+    "test:audio": "node tests/audio.mjs",
+    "test:offline": "node tests/campaign.mjs --letters --commissions --offline",
+    "test:pwa": "node tests/pwa.mjs"
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "playwright": "1.66.1",
     "typescript": "5.9.3",
     "vite": "7.3.8"

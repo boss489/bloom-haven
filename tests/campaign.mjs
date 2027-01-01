@@ -110,6 +110,16 @@ try {
   }
 
   await page.goto(url)
+  if (process.argv.includes('--offline')) {
+    await touch('#hud', 'open:settings')
+    await touch('#panel', 'open:offline')
+    await touch('#panel', 'offline:download')
+    await page.locator('#network').filter({ hasText: '오프라인 준비 완료' }).waitFor()
+    await page.context().setOffline(true)
+    assert.ok((await page.reload()).fromServiceWorker())
+    assert.equal(await page.evaluate(() => navigator.onLine), false)
+    console.log('Starting offline', await page.locator('script').first().getAttribute('src'))
+  }
   await touch('#plots', 'plot:0')
   assert.equal((await state()).stock[0], 1)
   await press('plot:1', 'plot:2', { plot: 4, count: 1 })
@@ -222,6 +232,15 @@ try {
       const { playCommissions } = await import('./commissions.mjs')
       await playCommissions(page)
     }
+  }
+  if (process.argv.includes('--offline')) {
+    assert.equal(await page.evaluate(() => navigator.onLine), false)
+    const before = await snapshot()
+    await page.context().setOffline(false)
+    await page.reload()
+    await page.locator('#bed0').waitFor()
+    assert.deepEqual(await snapshot(), before)
+    console.log('Reconnected with the same garden, album and market')
   }
   assert.deepEqual(errors, [])
   console.log('Festival OK', {
