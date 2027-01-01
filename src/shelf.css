@@ -1,12 +1,12 @@
-/* The lawn and editor share a 4:3 miniature. Its hit area ends before the first bed. */
-.lawnShelf {
+/* Only the artwork is absolute. The matching button lives in the garden grid. */
+#gardenShelf {
   position: absolute;
   inset: 18% 68% 55% 1%;
 }
-.lawnShelf:not(:empty) + .lights svg:first-child {
+#gardenShelf:not(:empty) + .lights svg:first-child {
   translate: 9cqw -4cqw;
 }
-.lawnShelf,
+#gardenShelf,
 .shelfPreview {
   container-type: size;
   display: grid;

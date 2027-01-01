@@ -50,7 +50,8 @@ async function mobile(width, height) {
       )
         issues.push('horizontal overflow')
       const visible = sheet ? document.querySelector('#panel') : home
-      for (const b of visible.querySelectorAll('button')) {
+      const buttons = [...visible.querySelectorAll('button')]
+      for (const [i, b] of buttons.entries()) {
         const r = b.getBoundingClientRect(),
           id = b.dataset.cmd
         if (
@@ -65,6 +66,15 @@ async function mobile(width, height) {
           issues.push([id, 'content', b.scrollWidth, b.clientWidth])
         if (!sheet && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)))
           issues.push([id, 'blocked'])
+        // A covered edge can trigger a different action even when the center works.
+        if (!sheet && b.closest('#scene')) {
+          for (const other of buttons.slice(i + 1)) {
+            const q = other.getBoundingClientRect()
+            if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0.5 &&
+                Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0.5)
+              issues.push([id, 'overlaps', other.dataset.cmd])
+          }
+        }
       }
       return issues
     })
@@ -74,7 +84,34 @@ async function mobile(width, height) {
   }
   return { page, tap, state, snap, layout }
 }
+async function compactGarden() {
+  const { page, tap, state, layout } = await mobile(480, 320)
+  const before = (await state()).data
+  await layout('compact landscape')
+  // Tap the physical center. A locator could pick a different, exposed point.
+  const gear = await page.locator('.gearBtn').boundingBox()
+  await page.touchscreen.tap(gear.x + gear.width / 2, gear.y + gear.height / 2)
+  taps++
+  await page.locator('#title').filter({ hasText: '설정' }).waitFor()
+  await tap('close')
+  assert.deepEqual((await state()).data, before, 'settings watered a bed')
+  await tap('open:event')
+  await tap('start')
+  await layout('compact countdown')
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.addStyleTag({ content: ':root{--safeT:30px;--safeB:20px}' })
+  await layout('compact portrait with safe areas')
+  await tap('open:orders', '#places')
+  await tap('close')
+  await tap('plot:0')
+  await page.reload()
+  await page.locator('#bed0 .empty').waitFor()
+  assert.equal((await state()).data.game.event.count, 1)
+  await page.close()
+  console.log('compact settings, countdown, flower shop, harvest and reload ok')
+}
 async function sizes() {
+  await compactGarden()
   for (const [w, h] of [
     [320, 568],
     [390, 844],
@@ -314,7 +351,7 @@ async function journeys() {
 }
 async function broken() {
   for (const mode of ['one', 'both', 'denied']) {
-    const { page, tap, state } = await mobile(320, 568)
+    const { page, tap, state, layout } = await mobile(320, 568)
     await tap('plot:0')
     const data = (await state()).data
     await page.addInitScript(
@@ -342,6 +379,7 @@ async function broken() {
       )
     } else {
       await page.waitForSelector('.warning')
+      await layout('storage warning')
       await tap('plot:0')
       await tap('deliver')
       assert.match(await page.locator('.balance').innerText(), /85/)
