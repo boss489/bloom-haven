@@ -1669,7 +1669,7 @@ button .postcard {
 .request .needs {
   margin-top: 5px;
 }
-.request > .next {
+.request .next {
   margin: 0 0 12px;
   white-space: normal;
 }

@@ -112,6 +112,8 @@ export function groups(g: Game, c: Clock) {
   const { ripe, dry, empty, growing } = beds(g, c.now)
   return [ripe, dry, empty, growing]
 }
+export const batchHarvestLabel = (count: number) => '활짝 핀 꽃 수확 · ' + count + '송이'
+
 // Use the unrounded deadline so even the shortest greenhouse crop shows all three stages.
 export function plotState(g: Game, now: number, i: number) {
   const p = g.plots[i]
@@ -386,6 +388,15 @@ function comparison(g: Game, o: Order) {
     ${o.needs.some((n) => n.id >= crops.length) ? '<small>낱송이와 아직 묶지 않은 꽃다발의 재료를 합쳤어요.</small>' : ''}`
 }
 
+export function orderAssist(v: View, o: Order) {
+  const { game: g, pin } = v.data
+  if (g.shop && plan(g, o.needs).seeds.length) return helper(g, o)
+  const [cmd, hint, verb, amount] = orderAction(g, v.c, pin, o)
+  return cmd.startsWith('tend:') || cmd.startsWith('wrap:')
+    ? btn(cmd, hint + ' · ' + verb + (cmd === 'tend:plant' ? ' ' + amount : ''), 'alt full next')
+    : helper(g, o)
+}
+
 function orders(g: Game, v: View) {
   const active = v.data.pin
   const o = current(g, v.c, active)
@@ -421,21 +432,15 @@ function orders(g: Game, v: View) {
           : btn('open:grow', '다음 지역 열기', 'main full')
     return inside + tabs + heading + links + more + tools
   }
-  const [cmd, hint, verb, amount] = orderAction(g, v.c, active, o)
   const sale = saleValue(g, o.needs)
   const premium =
     active === 'daily'
       ? `<small>따로 팔면 ${sale}코인 · 납품하면 ${o.coins - sale}코인 더!</small>`
       : ''
-  const shortcut =
-    cmd.startsWith('tend:') || cmd.startsWith('wrap:')
-      ? btn(cmd, hint + ' · ' + verb + (cmd === 'tend:plant' ? ' ' + amount : ''), 'alt full next')
-      : ''
-  const assist = g.shop && plan(g, o.needs).seeds.length ? helper(g, o) : shortcut || helper(g, o)
   const face = duo === undefined ? '<div class="face">' + portrait(o.avatar) + '</div>' : faces(duo)
   return `${tabs}${links}${heading}
     <div class="box request"><div class="line">${face}<div><small>${o.customer}</small><h3>${o.title}</h3></div></div>
-      <p>“${o.line}”</p>${assist}<small>보유 / 주문 · 눌러서 씨앗이나 재료 확인</small>${needs(g, o.needs)}
+      <p>“${o.line}”</p><div id="orderAssist">${orderAssist(v, o)}</div><small>보유 / 주문 · 눌러서 씨앗이나 재료 확인</small>${needs(g, o.needs)}
       <div class="line between"><b>보상 ${reward(o)}</b>${btn(delivery(g, v.c, active), '납품하기', 'main', !ready(g, o.needs))}</div>
       ${premium}${comparison(g, o)}
     </div>
@@ -777,7 +782,7 @@ function taskView(g: Game, v: View) {
       top +
       `<div class="box center"><h2>${state}</h2>${flower(e.crop)}
  <h3>${itemName(e.crop)} ${e.count} / ${e.target}송이</h3>${bar(e.count, e.target)}
- <p>${active ? '남은 시간 ' + e.seconds + '초' : won ? '보상을 받아 다음 도전을 열어요.' : (e.status === 'failed' ? '다시 해도 꽃은 그대로 남아요. ' : '') + e.seconds + '초 안에 목표만큼 수확해요. 도중에 나가도 시간은 흘러요.'}</p>
+ <p>${active ? '남은 시간 <span id="eventSeconds">' + e.seconds + '</span>초' : won ? '보상을 받아 다음 도전을 열어요.' : (e.status === 'failed' ? '다시 해도 꽃은 그대로 남아요. ' : '') + e.seconds + '초 안에 목표만큼 수확해요. 도중에 나가도 시간은 흘러요.'}</p>
  <p>보상 ${reward(e)} · 누적 성공 ${g.wins}회</p>
  ${btn(won ? 'finish' : active ? 'close' : 'start', won ? '보상 받기' : active ? '밭으로 돌아가기' : e.status === 'failed' ? '다시 도전' : '시작하기', 'main full')}</div>
  <p>밭에 미리 꽃을 심어 두세요. 수확한 순간만 세고 도전이 끝나도 꽃은 팔 수 있어요. 참가비는 없어요.</p>`
@@ -950,7 +955,7 @@ export function panel(v: View) {
           ? (count ? (budget.empty - count) + '칸은 비워 둬요. 현재 코인으로 최대 ' + budget.max + '칸 가능.' : '코인이 부족해요. 데이지는 무료로 심을 수 있어요.')
           : ''
         return `<p>원하는 동작을 골라요. 자라는 꽃은 밭에서 하나씩 눌러 더 빨리 키울 수 있어요.</p>
-   ${btn('many:0', '활짝 핀 꽃 수확 · ' + ripe.length + '송이', 'main full', !ripe.length)}
+   ${btn('many:0', batchHarvestLabel(ripe.length), 'main full', !ripe.length)}
    ${btn('many:1', '물 주기 · ' + dry.length + '칸', 'main full', !dry.length)}
    <div class="box batchPlanner"><div class="line between">${flower(g.selected)}<div><b>${itemName(g.selected)}</b><small>물을 준 뒤 ${growSeconds(g, g.selected)}초</small></div>${btn('open:seeds', '씨앗 변경', 'alt')}</div>
    <div class="batchQuantity">${btn('batchCount:-1', '−', 'alt', count <= 1, '심을 수량 줄이기')}<strong aria-live="polite">${count}칸</strong>${btn('batchCount:1', '+', 'alt', !count || count >= budget.max, '심을 수량 늘리기')}${btn('batchCount:max', '최대', 'alt', !count || count >= budget.max, '가능한 최대 수량')}</div>

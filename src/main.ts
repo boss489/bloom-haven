@@ -38,10 +38,13 @@ import {
   products,
 } from './market.ts'
 import { Vault, advance } from './vault.ts'
-import { current, home, plot, plotState, panel, groups, forecastMarkup, type Profile, type View } from './views.ts'
+import {
+  batchHarvestLabel, current, forecastMarkup, groups, home, orderAssist,
+  panel, plot, plotState, type Profile, type View,
+} from './views.ts'
 
 const $ = (id: string) => document.getElementById(id)!
-const previousHtml = new Map<string, string>()
+const previousHtml = new WeakMap<HTMLElement, string>()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const make = (): Profile => ({
   game: newGame(),
@@ -159,7 +162,7 @@ function effects(target: HTMLElement, water: boolean, celebrate: boolean, picked
 let opener: HTMLElement | null = null
 function set(id: string, html: string) {
   const el = $(id)
-  if (previousHtml.get(id) !== html) {
+  if (previousHtml.get(el) !== html) {
     const restore = opener && el.contains(opener)
     const focused = document.activeElement as HTMLElement | null
     const cmd = restore ? opener?.dataset.cmd : el.contains(focused) && focused?.dataset.cmd
@@ -171,7 +174,7 @@ function set(id: string, html: string) {
       if (restore) opener = next
       else next?.focus({ preventScroll: true })
     }
-    previousHtml.set(id, html)
+    previousHtml.set(el, html)
   }
 }
 function drawPlots() {
@@ -873,7 +876,7 @@ setInterval(() => {
   sync()
   if (performance.now() - lastSave >= 10000 && !save()) return
   const ev = eventInfo(v.data.game, v.c.now)
-  const signature = ev.status + '/' + ev.seconds
+  const signature = ev.status === 'active' ? 'active/' + ev.seconds : ev.status
   const ripe = v.data.game.plots.some(
     (p, i) => p?.ready && p.ready <= v.c.now && $('bed' + i).querySelector('.growing'),
   )
@@ -883,26 +886,30 @@ setInterval(() => {
       delete v.confirmStock
     }
     const wasActive = lastEvent.startsWith('active')
+    const expired = ev.status === 'failed' && lastEvent !== signature
     lastEvent = signature
-    if (ev.status === 'failed' && wasActive && !v.page) v.page = 'event'
-    // The countdown and a flower can change on the same tick.
+    if (expired && wasActive && !v.page) v.page = 'event'
+    // Replacing the scroll container mid-swipe cancels the gesture, even if
+    // we restore scrollTop. Only redraw the sheet for a change of context.
     display(
-      v.page === 'event' ||
+      (v.page === 'event' && expired) ||
         (v.page === 'offline' && wasActive && ev.status !== 'active') ||
-        ((v.page === 'batch' || v.page === 'orders') && ripe) ||
         prior !== v.c.day ||
         warning !== v.c.warning,
       true,
     )
-  } else drawPlots()
-  // Update only forecast content; never detach the quantity controls on a timer tick.
-  const forecast = v.page === 'batch' && document.getElementById('harvestForecast')
-  if (forecast) {
-    const html = forecastMarkup(v.data.game, v.c.now)
-    if (forecast.dataset.rendered !== html) {
-      forecast.innerHTML = html
-      forecast.dataset.rendered = html
+    if (v.page === 'event' && ev.status === 'active') $('eventSeconds').textContent = String(ev.seconds)
+    if (ripe && v.page === 'batch') {
+      const harvest = $('panel').querySelector<HTMLButtonElement>('[data-cmd="many:0"]')!
+      const [ready] = groups(v.data.game, v.c)
+      harvest.textContent = batchHarvestLabel(ready.length)
+      harvest.disabled = !ready.length
     }
-  }
+    if (ripe && v.page === 'orders') {
+      const order = current(v.data.game, v.c, v.data.pin)
+      if (order) set('orderAssist', orderAssist(v, order))
+    }
+  } else drawPlots()
+  if (v.page === 'batch') set('harvestForecast', forecastMarkup(v.data.game, v.c.now))
 }, 200)
 wake()

@@ -352,6 +352,43 @@ async function broken() {
   }
   console.log('single-mirror recovery, double damage, blocked local storage ok')
 }
+async function swipeAcrossTick() {
+  const { page, tap } = await mobile(568, 320)
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x: 180, y }],
+  })
+  const sheet = page.locator('#panel .sheet')
+  async function swipe(waitForChange) {
+    const original = await sheet.elementHandle()
+    await touch('touchStart', 275)
+    try {
+      for (let y = 265; y >= 215; y -= 10) await touch('touchMove', y)
+      await page.waitForFunction(() => document.querySelector('.sheet').scrollTop > 0)
+      await waitForChange()
+      assert.ok(await original.evaluate(el => el.isConnected), 'the scroll container was replaced')
+      const mid = await sheet.evaluate(el => el.scrollTop)
+      for (let y = 205; y >= 75; y -= 10) await touch('touchMove', y)
+      await page.waitForFunction(top => document.querySelector('.sheet').scrollTop > top + 60, mid)
+    } finally {
+      await touch('touchEnd')
+    }
+  }
+  for (const cmd of ['quick:harvest', 'deliver', 'deliver', 'plot:0', 'plot:1', 'quick:water', 'open:orders'])
+    await tap(cmd)
+  assert.equal(await sheet.locator('.next').getAttribute('data-cmd'), 'tend:care')
+  await swipe(() => sheet.locator('[data-cmd="tend:harvest"]').waitFor())
+  for (const cmd of ['tend:harvest', 'open:event', 'start', 'open:event']) await tap(cmd)
+  const time = await sheet.locator('.box p').first().innerText()
+  await swipe(() => page.waitForFunction(text => document.querySelector('.sheet .box p').innerText !== text, time))
+  for (const cmd of ['close', 'open:batch', 'many:2', 'many:1']) await tap(cmd)
+  const quantity = await sheet.locator('.batchQuantity').elementHandle()
+  await swipe(() => sheet.locator('[data-cmd="many:0"]:enabled').waitFor())
+  assert.ok(await quantity.evaluate(el => el.isConnected))
+  assert.match(await sheet.locator('[data-cmd="many:0"]').innerText(), /6송이/)
+  await page.close()
+  console.log('one continuous swipe across order, challenge and batch updates ok')
+}
 async function harvestOnCountdown() {
   // Keep the batch panel open while ripening coincides with a challenge timer tick.
   const { page, tap, state } = await mobile(390, 844)
@@ -374,6 +411,9 @@ async function harvestOnCountdown() {
   await page.clock.resume()
   await tap('many:0')
   assert.equal((await state()).data.game.event.count, 5)
+  const reward = await page.locator('[data-cmd="finish"]').elementHandle()
+  await page.clock.runFor(1200)
+  assert.ok(await reward.evaluate(el => el.isConnected), 'the finished challenge kept ticking')
   await tap('finish')
   assert.equal((await state()).data.game.wins, 1)
   await page.close()
@@ -425,6 +465,7 @@ try {
       await garden()
       await journeys()
       await broken()
+      await swipeAcrossTick()
       await harvestOnCountdown()
       await guided()
     }
