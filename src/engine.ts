@@ -2,6 +2,7 @@ import { neighbors } from './letters.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { design, takeFairPhoto, validExhibits, type DesignAction, type Exhibit } from './exhibition.ts'
 import { study, validResearch, type Cross, type Research } from './research.ts'
+import { doJournal, validJournal, type JournalAction, type JournalState } from './journal.ts'
 
 export type Need = { id: number; count: number }
 type Card = { id: number; step: number }
@@ -35,6 +36,7 @@ export type Game = {
   exhibits?: Exhibit[]
   fairPhoto?: number[][]
   research?: Research
+  journal?: JournalState
   extras: number
   claimed: number[]
   dailyDay: number
@@ -49,6 +51,7 @@ export type Game = {
 type UpgradeType = 'shop' | 'greenhouse' | 'land' | 'stage'
 export type Action =
   | DesignAction
+  | JournalAction
   | { type: 'study' | 'cross'; cross: Cross }
   | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
@@ -558,6 +561,10 @@ function reward(g: Game, prize: { coins: number; gems: number }) {
 export function act(g: Game, a: Action, now: number, day: number): string {
   if (!integer(now) || !integer(day)) throw Error('시간을 확인해 주세요.')
   switch (a.type) {
+    case 'journalStart':
+    case 'journalClaim':
+    case 'journalCancel':
+      return doJournal(g, a)
     case 'study':
     case 'cross': {
       if (g.stage < 1) throw Error('바람 언덕에서 연구 화단이 열려요.')
@@ -759,6 +766,7 @@ export function validGame(value: unknown): value is Game {
     !counts(g.crafted, bouquets.length)
   )
     return false
+  if (!validJournal(g)) return false
   const produced = [...g.harvested, ...g.crafted]
   const spent = [...g.stock]
   for (let i = 0; i < g.orders; i++) {

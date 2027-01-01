@@ -2,6 +2,7 @@ import { btn } from './button.ts'
 import { labLink, labPage } from './lab.ts'
 import { onShelf, shelfEntry, shelfPage } from './shelf.ts'
 import { beds, nextStep, ingredients } from './planner.ts'
+import { journals, journalEarned, journalProgress, journalRegion, journalReward } from './journal.ts'
 import { briefs, record, varieties } from './exhibition.ts'
 import { exhibitionLink, exhibitionPage, shownCount } from './showcase.ts'
 import { sound } from './sound.ts'
@@ -149,7 +150,7 @@ export function plot(i: number, { crop, phase, seconds }: ReturnType<typeof plot
 export function home(v: View) {
   const { data: d, c } = v,
     g = d.game
-  const alert = missions(g).some((m) => !g.claimed.includes(m.id) && m.count >= m.target)
+  const alert = missions(g).some((m) => !g.claimed.includes(m.id) && m.count >= m.target) || !!journalProgress(g)?.ready
   const ev = eventInfo(g, c.now)
   const eventText =
     ev.status === 'failed'
@@ -715,7 +716,7 @@ function facilities(g: Game, v: View) {
   const opts = upgrades(g),
     next = opts[3]
   const area = (i: number) =>
-    `<div class="box ${i === g.stage ? 'highlight' : ''}"><h3>${i + 1}. ${stages[i].name} ${g.stage > i ? '✓' : g.stage === i ? '· 현재' : ''}</h3><p>${stages[i].description}</p><div class="line mini">${crops.map((c, id) => (c.stage === i ? flower(id) : '')).join('')}</div>${bar(Math.max(0, g.orders - i * 6), 6)}</div>`
+    `<div class="box ${i === g.stage ? 'highlight' : ''}"><h3>${i + 1}. ${stages[i].name} ${g.stage > i ? '✓' : g.stage === i ? '· 현재' : ''}</h3><p>${stages[i].description}</p><div class="line mini">${crops.map((c, id) => (c.stage === i ? flower(id) : '')).join('')}</div>${bar(Math.max(0, g.orders - i * 6), 6)}${i <= g.stage ? btn('open:journal', '정원 일지 도장 ' + [i * 2, i * 2 + 1].filter(id => journalEarned(g, id)).length + '/2  ›', 'alt full') : ''}</div>`
   const upgrade = (i: number) => {
     const u = opts[i]
     return `<div class="box ${i === 3 ? 'highlight' : ''}"><div class="line between"><h3>${i === 3 && !u.max ? '다음 지역 · ' : ''}${u.name}</h3>${u.max ? '<small>완료</small>' : btn(u.type, price(u.cost) + (i === 3 ? ' 열기' : ' 확장'), 'main', !!u.locked || u.cost > g.coins)}</div><p>${u.description}${u.type === 'shop' ? ' · 주문에 맞춰 심기' : ''}</p>${u.locked ? '<small>필요 조건 · ' + u.locked + '</small>' : u.cost > g.coins ? '<small>코인 ' + (u.cost - g.coins) + '개가 더 필요해요.</small>' : ''}</div>`
@@ -728,6 +729,25 @@ function facilities(g: Game, v: View) {
  <div class="inside">${interior(g.shop, v.data.market.decor)}</div>${[0, 1, 2].map(upgrade).join('')}`)
   )
 }
+function journalView(g: Game) {
+  const live = journalProgress(g)
+  const earned = g.journal?.earned.length ?? 0
+  const active = live ? `<div class="box journalActive"><h3>진행 중 · ${journals[live.id].name}</h3>
+    <p>시작한 뒤 새로 수확하거나 제작한 꽃만 기록돼요. 시간 제한도 재고 제출도 없어요.</p>
+    ${live.goals.map(n => `<div class="journalGoal"><div class="line between">${btn((n.id < crops.length ? 'select:' : 'recipe:') + n.id, flower(n.id) + itemName(n.id), 'alt') }<strong>${n.done}/${n.count}</strong></div>${bar(n.done, n.count)}</div>`).join('')}
+    ${btn('journalClaim:' + live.id, '도장 받고 ' + journalReward(live.id) + '코인 받기', 'main full', !live.ready)}
+    ${btn('close', '밭으로 돌아가기', 'alt full')}${btn('journalCancel:' + live.id, '이 일지 중단 · 진행 초기화', 'link full')}</div>` : ''
+  return `<div class="box journalHead"><h3>마을 도장 ${earned}/${journals.length}</h3>
+    <p>여섯 마을을 여행하며 정원 관찰과 꽃다발 기록에 도전해요. 각 기록을 마치면 도장과 코인을 한 번만 받아요.</p>${bar(earned, journals.length)}</div>
+    ${active}${stages.map((stage, i) => `<section class="box"><div class="line between"><h3>${stage.name}</h3><b>${[i * 2, i * 2 + 1].filter(id => journalEarned(g, id)).length}/2</b></div>
+    <div class="journalCards">${[i * 2, i * 2 + 1].map(id => {
+      const done = journalEarned(g, id), selected = live?.id === id
+      const locked = journalRegion(id) > g.stage
+      return `<div class="journalCard ${done ? 'stamped' : locked ? 'locked' : ''}"><span class="journalStamp tone${i}" aria-hidden="true">${flower(journals[id].goals[0].id)}</span>
+       <b>${journals[id].name}</b><small>${journals[id].goals.map(n => itemName(n.id) + ' ×' + n.count).join(' · ')}</small>
+       ${done ? '<strong class="journalDone">✓ 도장 획득</strong>' : btn('journalStart:' + id, locked ? '마을 잠김' : selected ? '기록 중' : live ? '다른 일지 진행 중' : '기록 시작', 'main full', locked || !!live)}</div>`
+    }).join('')}</div></section>`).join('')}`
+}
 function taskView(g: Game, v: View) {
   const e = eventInfo(g, v.c.now)
   const state = { idle: '도전 준비', failed: '시간이 다 됐어요', won: '도전 성공!', active: '수확 중' }[
@@ -735,7 +755,8 @@ function taskView(g: Game, v: View) {
   ]
   const active = e.status === 'active',
     won = e.status === 'won'
-  const top = tabs(['mission', 'event'], ['미션', '수확 도전'], v.page)
+  const top = tabs(['mission', 'event', 'journal'], ['미션', '수확 도전', '정원 일지'], v.page)
+  if (v.page === 'journal') return top + journalView(g)
   if (v.page === 'event')
     return (
       top +
@@ -817,6 +838,7 @@ const titles: Record<string, string> = {
   map: '마을 지도',
   mission: '미션',
   event: '수확 도전',
+  journal: '마을 정원 일지',
   store: '상점',
   mock: '상점',
   settings: '설정',
@@ -884,6 +906,7 @@ export function panel(v: View) {
       case 'map':
         return facilities(g, v)
       case 'event':
+      case 'journal':
       case 'mission':
         return taskView(g, v)
       case 'store':

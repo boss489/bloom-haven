@@ -698,6 +698,15 @@ function interact(cmd: string, target: HTMLElement) {
       v.page = pending.from
       break
     }
+    case 'journalStart':
+    case 'journalClaim':
+    case 'journalCancel':
+      if (old !== 'journal') return
+      message = run({ type: op, id })
+      party = op === 'journalClaim'
+      particles = party
+      if (party) clip = 'order'
+      break
     case 'claim':
       message = run({ type: op, id })
       break

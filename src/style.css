@@ -1705,3 +1705,24 @@ button .postcard {
     max-width: 46vw;
   }
 }
+
+/* A collectible village stamp book, inside the existing mission sheet. */
+.journalHead { background: linear-gradient(135deg, #fffbe6, #ecf3c7); }
+.journalHead h3, .journalActive h3 { margin: 0 0 8px; }
+.journalCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.journalCard { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 6px; border-radius: 15px; border: 1px solid #e2c598; background: #fffef8; padding: 9px 7px; text-align: center; }
+.journalCard > small { min-height: 2.7em; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.journalCard > button { margin-top: auto; min-height: 44px; padding: 6px 3px; font-size: 12px; }
+.journalStamp { display: grid; place-items: center; width: 58px; height: 58px; border: 3px dotted #a87749; border-radius: 50%; background: #fff0c9; }
+.journalStamp .flower { width: 45px; height: 45px; }
+.journalStamp.tone1 { background: #e1d6f8; }
+.journalStamp.tone2 { background: #d5edf3; }
+.journalStamp.tone3 { background: #ffe2b5; }
+.journalStamp.tone4 { background: #e2d6ed; }
+.journalStamp.tone5 { background: #d3dff4; }
+.journalCard.locked .journalStamp { filter: grayscale(1); opacity: .5; }
+.journalCard.stamped .journalStamp { border-style: double; border-color: #548e60; }
+.journalDone { color: #34734d; font-size: 12px; margin-top: auto; }
+.journalGoal { margin-bottom: 8px; }
+.journalGoal .alt { display: flex; align-items: center; gap: 6px; padding: 6px; }
+.journalGoal .flower { width: 32px; height: 32px; }
