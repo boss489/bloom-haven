@@ -30,7 +30,7 @@ import {
   type Game,
   type Order,
 } from './engine.ts'
-import { plan, requirements, shortages } from './planting.ts'
+import { plan, requirements, seedBudget, shortages } from './planting.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { photograph } from './photoArt.ts'
 import { flower, icon, cropArt, soil, wetSoil, ripeSoil } from './art.ts'
@@ -189,10 +189,10 @@ export function home(v: View) {
     )
     .join('')
   const { ripe, dry, growing } = beds(g, c.now)
-  const guide = `<div class="gardenCounts" role="status" aria-label="오늘의 정원 · 전체 밭">
-    <span>${icon('drop')}물 필요 <b>${dry.length}</b></span>
-    <span>${icon('grow')}성장 중 <b>${growing.length}</b></span>
-    <span>${icon('basket')}수확 가능 <b>${ripe.length}</b></span></div>
+  const guide = `<div class="gardenCounts" role="group" aria-label="전체 밭 관리">
+    ${btn('quick:water', icon('drop') + '물 주기 <b>' + dry.length + '</b>', 'quick water', !dry.length, '마른 밭 ' + dry.length + '칸에 모두 물 주기')}
+    <span role="status">${icon('grow')}성장 중 <b>${growing.length}</b></span>
+    ${btn('quick:harvest', icon('basket') + '수확 <b>' + ripe.length + '</b>', 'quick harvest', !ripe.length, '피어난 꽃 ' + ripe.length + '송이 모두 수확')}</div>
     ${btn('open:help', '<b>?</b>', 'tips', false, '꽃밭 안내서')}`
   const card = o
     ? orderCard(g, c, pin, o)
@@ -669,6 +669,7 @@ function inventory(g: Game, page: string, order: Order | null) {
   const shelf = page === 'bag',
     seeds = page === 'seeds'
   const count = [...g.harvested, ...g.crafted]
+  const empty = seedBudget(g).empty
   const rows = [...crops, ...bouquets]
     .map((it, id) => {
       if ((seeds && id >= 15) || (shelf && !g.stock[id])) return ''
@@ -685,8 +686,8 @@ function inventory(g: Game, page: string, order: Order | null) {
               ? `<small>${stages[it.stage].name}</small>`
               : shelf
                 ? `<small>보유 ${g.stock[id]}개</small>${reserved[id] ? `<small class="reserve">주문용 ${Math.min(g.stock[id], reserved[id])}개</small>` : ''}<strong>판매 ${price(sellPrice(g, id))}</strong>`
-                : `<small>${priceTag}</small><small>${seeds ? '보유 ' + g.stock[id] : '누적 ' + count[id]}</small>`
-          }${crops[id]?.rare ? '<em>희귀</em>' : ''}`,
+                : `<small>${priceTag}</small><small>${seeds ? '수확 재고 ' + g.stock[id] : '누적 ' + count[id]}</small>`
+          }${seeds && open ? '<small class="seedBudget">' + (empty ? '지금 ' + seedBudget(g, id).ids.length + '/' + empty + '칸 가능' : '빈 밭 없음') + '</small>' : ''}${crops[id]?.rare ? '<em>희귀</em>' : ''}`,
         'item ' +
           (!open
             ? 'locked'
@@ -701,7 +702,7 @@ function inventory(g: Game, page: string, order: Order | null) {
     .join('')
   return (
     (seeds ? '' : tabs(['book', 'bag'], ['도감', '재고 판매'], page)) +
-    `<p>${shelf ? '한 번에 한 개씩 팔아요. 선택한 주문에 쓸 재고는 팔기 전에 한 번 더 물어봐요.' : seeds ? '씨앗값은 밭에 심을 때마다 한 번씩 들어요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
+    `<p>${shelf ? '한 번에 한 개씩 팔아요. 선택한 주문에 쓸 재고는 팔기 전에 한 번 더 물어봐요.' : seeds ? '빈 밭 ' + empty + '칸 · ' + price(g.coins) + ' 보유. 씨앗값은 심을 때 한 번씩 들어요. 데이지는 무료예요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
     (page === 'book' ? labLink(g) : '') +
     (page === 'book' && g.stage ? btn(shelfEntry(g), '정원 선반 꾸미기  ›', 'honey full') : '') +
     (page === 'book' && g.orders === 36 ? studioLink(g) + albumLink(g) : '') +
@@ -896,12 +897,16 @@ export function panel(v: View) {
       case 'confirm':
         return `<div class="box center"><h3>${v.focus < 0 ? '보상 광고' : products[v.focus].name}</h3><p>${v.focus < 0 ? price(adValue) : reward(products[v.focus])}</p><p>실제 요금이 청구되지 않아요.</p>${btn('success', '성공', 'main full') + btn('cancel', '취소', 'alt') + btn('failure', '실패', 'alt')}</div>`
       case 'batch': {
-        const [ripe, dry, empty] = groups(g, c)
-        const count = empty.length
+        const [ripe, dry] = groups(g, c)
+        const budget = seedBudget(g)
+        const count = budget.ids.length
+        const hint = budget.empty && count < budget.empty
+          ? (count ? '코인으로 심을 수 있는 만큼만 심어요. ' + (budget.empty - count) + '칸은 비워 둬요.' : '코인이 부족해요. 데이지는 무료로 심을 수 있어요.')
+          : ''
         return `<p>원하는 동작을 골라요. 자라는 꽃은 밭에서 하나씩 눌러 더 빨리 키울 수 있어요.</p>
    ${btn('many:0', '활짝 핀 꽃 수확 · ' + ripe.length + '송이', 'main full', !ripe.length)}
    ${btn('many:1', '물 주기 · ' + dry.length + '칸', 'main full', !dry.length)}
-   ${btn('many:2', itemName(g.selected) + ' 심기 · 빈 밭 ' + count + '칸 ' + price(count * crops[g.selected].cost), 'honey full', !count || count * crops[g.selected].cost > g.coins)}${btn('open:seeds', '씨앗 바꾸기', 'link')}${helper(g, current(g, c, d.pin))}`
+   ${btn('many:2', itemName(g.selected) + ' 심기 · ' + count + '/' + budget.empty + '칸 ' + price(budget.cost), 'honey full', !count)}${hint ? '<p class="budgetNote">' + hint + '</p>' : ''}${btn('open:seeds', '씨앗 바꾸기', 'link')}${helper(g, current(g, c, d.pin))}`
       }
       case 'unlock':
         return `<div class="center"><h2>${here(g)}에 도착했어요!</h2><p>${stages[g.stage].description}</p><div class="line mini">${crops.map((x, i) => (x.stage === g.stage ? flower(i) : '')).join('')}</div><p>${crops
@@ -933,7 +938,7 @@ export function panel(v: View) {
       case 'away':
         return `<div class="box center">${flower(16)}<p>자리를 비운 동안 꽃집에 모인 팁이에요.</p>${btn('collect', price(c.pending) + ' 받기', 'main', !c.pending)}</div>`
       default:
-        return `<div class="box"><h3>오늘의 꽃밭</h3><p>밭 아래 숫자는 정원 전체를 가리켜요. 손님을 누르면 주문에 더 필요한 꽃이 보여요. 오른쪽 버튼으로 그 주문에 쓸 꽃만 가꿀 수 있어요.</p><h3>1 · 씨앗부터 수확까지</h3><p>씨앗을 고르고 빈 밭의 +를 누르세요. 물방울을 눌러 물을 주면 자라요. 자라는 꽃을 여러 번 누르면 성장 시간이 줄고, 반짝이는 꽃을 누르면 수확해요.</p><p>데이지는 항상 무료예요. 코인이 부족하면 도감의 재고 판매를 이용해 보세요.</p>
+        return `<div class="box"><h3>오늘의 꽃밭</h3><p>밭 아래 물 주기와 수확 버튼으로 정원 전체를 한 번에 관리할 수 있어요. 손님을 누르면 주문에 더 필요한 꽃이 보여요. 오른쪽 버튼으로 그 주문에 쓸 꽃만 가꿀 수 있어요.</p><h3>1 · 씨앗부터 수확까지</h3><p>씨앗을 고르고 빈 밭의 +를 누르세요. 물방울을 눌러 물을 주면 자라요. 자라는 꽃을 여러 번 누르면 성장 시간이 줄고, 반짝이는 꽃을 누르면 수확해요.</p><p>데이지는 항상 무료예요. 코인이 부족하면 도감의 재고 판매를 이용해 보세요.</p>
  <h3>2 · 이웃에게 꽃 배달하기</h3><p>손님의 주문에서 보유량과 필요한 수량을 확인하세요. 꽃다발은 작업대에서 묶어야 해요. 주문 종류를 고르면 농장에도 표시돼요. 꽃집을 확장하면 재고와 밭의 꽃을 빼고 필요한 만큼만 심을 수 있어요.</p>
  <h3>3 · 여섯 마을에 꽃길 놓기</h3><p>지역마다 주문 6건을 마치고 시설을 키우면 다음 지역이 열려요. 마지막 주문을 마치면 꽃 축제가 열려요!</p></div>${btn('close', '알겠어요', 'main full')}`
     }

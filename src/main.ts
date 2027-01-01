@@ -11,7 +11,6 @@ import {
   act,
   newGame,
   validGame,
-  crops,
   commission,
   eventInfo,
   neighborOrder,
@@ -21,7 +20,7 @@ import {
 import { neighbors } from './letters.ts'
 import { onShelf, shelfArt, shelfNeighbor } from './shelf.ts'
 import { nextStep } from './planner.ts'
-import { atRisk, plantOrder } from './planting.ts'
+import { atRisk, plantOrder, seedBudget } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
 import { flower } from './art.ts'
 import { garden } from './garden.ts'
@@ -602,8 +601,10 @@ function interact(cmd: string, target: HTMLElement) {
     }
     case 'plot':
     case 'tend':
+    case 'quick':
     case 'many': {
       const beforeEvent = eventInfo(g, c.now).status
+      const batch = op === 'quick' ? (arg === 'harvest' ? 0 : arg === 'water' ? 1 : -1) : id
       let ids: readonly number[]
       if (op === 'tend') {
         const order = current(g, c, d.pin)
@@ -615,10 +616,14 @@ function interact(cmd: string, target: HTMLElement) {
         }
         ids = step.ids
         v.page = ''
-      } else ids = op === 'plot' ? [id] : groups(g, c)[id]
-      if (!ids?.length) throw Error('해당하는 밭이 없어요.')
-      if (op === 'many' && id === 2 && g.coins < crops[g.selected].cost * ids.length)
-        throw Error('코인이 부족해요.')
+      } else if (op === 'plot') ids = [id]
+      else if (op === 'many' && batch === 2) ids = seedBudget(g).ids
+      else ids = groups(g, c)[batch]
+      if (!ids?.length) {
+        if (op === 'many' && batch === 2 && seedBudget(g).empty)
+          throw Error('코인이 부족해요. 데이지는 무료로 심을 수 있어요.')
+        throw Error('해당하는 밭이 없어요.')
+      }
       for (const i of ids) {
         const before = g.plots[i]
         wet = !!before && !before.ready
@@ -632,8 +637,8 @@ function interact(cmd: string, target: HTMLElement) {
       }
       if (op === 'tend' && ids.length > 1)
         message = ids.length + (wet ? '칸에 물을 줬어요' : '송이 수확 완료')
-      if (op === 'many')
-        message = ids.length + ['송이 수확 완료', '칸에 물을 줬어요', '칸에 심었어요'][id]
+      if (op === 'many' || op === 'quick')
+        message = ids.length + ['송이 수확 완료', '칸에 물을 줬어요', '칸에 심었어요'][batch]
       if (eventInfo(g, c.now).status === 'won' && beforeEvent !== 'won') {
         v.page = 'event'
         party = true

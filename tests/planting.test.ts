@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { atRisk, plan, plantOrder, requirements, shortages } from '../src/planting.ts'
-import { newGame, validGame } from '../src/engine.ts'
+import { atRisk, plan, plantOrder, requirements, seedBudget, shortages } from '../src/planting.ts'
+import { act, crops, newGame, validGame } from '../src/engine.ts'
 
 test('overlapping recipes share stems, including flowers still growing and finished bouquets', () => {
   const g = newGame()
@@ -90,4 +90,41 @@ test('reserve only consumed stock for loose flowers, shared stems and missing bo
   g.stock[0] = 0
   assert.equal(shortages(g, needs)[0], 1) // two daisies on the starting plots
   assert.deepEqual(plan(g, needs).seeds, [0])
+})
+
+
+test('seed budget quotes affordable empty plots across all species and balances without changing state', () => {
+  for (const [id, crop] of crops.entries()) {
+    for (const count of [0, 1, 6, 12]) {
+      for (const coins of [0, 1, crop.cost * 2, crop.cost * 12 + 1]) {
+        const g = newGame()
+        g.stage = crop.stage
+        g.selected = id
+        g.coins = coins
+        g.plots = Array.from({ length: 12 }, (_, i) => i < count ? null : { crop: 0, ready: 1 })
+        const expected = crop.cost ? Math.min(count, Math.floor(coins / crop.cost)) : count
+        const before = structuredClone(g)
+        const budget = seedBudget(g)
+        assert.equal(budget.empty, count)
+        assert.equal(budget.cost, expected * crop.cost)
+        assert.deepEqual(budget.ids, Array.from({ length: expected }, (_, i) => i))
+        assert.deepEqual(g, before)
+        for (const bed of budget.ids) act(g, { type: 'plot', id: bed }, 100, 1)
+        assert.equal(g.coins, coins - budget.cost)
+        assert.equal(g.plots.filter(p => p === null).length, count - expected)
+        assert.equal(g.selected, id)
+      }
+    }
+  }
+})
+test('partial budget skips existing plants and recalculates after a spend', () => {
+  const g = newGame()
+  g.coins = 3
+  g.selected = 1
+  assert.deepEqual(seedBudget(g), { ids: [3], empty: 2, cost: 2 })
+  act(g, { type: 'plot', id: 3 }, 100, 1)
+  assert.deepEqual(seedBudget(g), { ids: [], empty: 1, cost: 0 })
+  assert.deepEqual(seedBudget(g, 0), { ids: [5], empty: 1, cost: 0 })
+  assert.equal(g.selected, 1)
+  assert.ok(validGame(g))
 })

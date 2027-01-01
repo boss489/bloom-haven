@@ -46,6 +46,14 @@ export function plan(g: Game, needs: Need[]) {
     cost: seeds.reduce((n, id) => n + crops[id].cost, 0),
   }
 }
+// Bulk planting quotes only the beds the current balance can cover.
+export function seedBudget(g: Game, crop = g.selected) {
+  const empty = g.plots.flatMap((plot, id) => plot ? [] : [id])
+  const unit = crops[crop].cost
+  const affordable = unit ? Math.floor(g.coins / unit) : empty.length
+  const ids = empty.slice(0, Math.min(empty.length, affordable))
+  return { ids, empty: empty.length, cost: ids.length * unit }
+}
 export function plantOrder(g: Game, needs: Need[], now: number, day: number) {
   if (!g.shop) throw Error('꽃집을 1단계로 확장하면 주문에 맞춰 심을 수 있어요.')
   const { seeds, free, cost } = plan(g, needs)
