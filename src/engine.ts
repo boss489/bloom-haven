@@ -1,3 +1,5 @@
+import { neighbors } from './letters.ts'
+
 export type Need = { id: number; count: number }
 export type Order = {
   customer: string
@@ -20,6 +22,9 @@ export type Game = {
   harvested: number[]
   crafted: number[]
   orders: number
+  // Absent on earlier v1 saves and until the first post-festival delivery.
+  letters?: number[]
+  keepsake?: number
   extras: number
   claimed: number[]
   dailyDay: number
@@ -31,6 +36,8 @@ export type Game = {
 
 type UpgradeType = 'shop' | 'greenhouse' | 'land' | 'stage'
 export type Action =
+  | { type: 'post'; id: number; step: number }
+  | { type: 'display'; id: number | null }
   | { type: 'plot' | 'select' | 'craft' | 'sell' | 'claim'; id: number }
   | { type: 'deliver' | 'daily' | 'extra' | 'start' | 'finish' | UpgradeType }
 
@@ -126,7 +133,7 @@ export function newGame(): Game {
   }
 }
 
-const customers = [
+export const customers = [
   '빵집 유나',
   '우체부 준',
   '화가 모아',
@@ -259,6 +266,18 @@ function quote(g: Game, req: ReturnType<typeof request>, bonus: number, gems: nu
 export function story(g: Game): Order | null {
   if (g.orders >= 6 * (g.stage + 1)) return null
   return quote(g, chapters[g.orders], 18 + 10 * g.stage, (g.orders + 1) % 6 ? 0 : 4)
+}
+
+export const received = (g: Game, id: number) => g.letters?.[id] ?? 0
+export const ownsGift = (g: Game, id: number) =>
+  integer(id, neighbors.length - 1) && received(g, id) === neighbors[id].letters.length
+
+export function neighborOrder(g: Game, id: number): Order | null {
+  if (g.orders !== chapters.length || !integer(id, neighbors.length - 1)) return null
+  const step = received(g, id)
+  const letter = neighbors[id].letters[step]
+  if (!letter) return null
+  return quote(g, request(id, letter.title, letter.line, ...letter.needs), 40 + 20 * step, step + 1)
 }
 
 export const dailyProgress = (g: Game, day: number) => (g.dailyDay === day ? g.dailyCount : 0)
@@ -502,6 +521,23 @@ export function act(g: Game, a: Action, now: number, day: number): string {
       g.claimed.push(a.id)
       return reward(g, mission)
     }
+    case 'post': {
+      // Match the displayed step too. A stale tap must never fill the next order.
+      const order = neighborOrder(g, a.id)
+      if (!order || a.step !== received(g, a.id)) throw Error('이웃의 주문을 다시 확인해 주세요.')
+      consume(g, order.needs)
+      g.letters ??= neighbors.map(() => 0)
+      g.letters[a.id]++
+      return '감사 엽서 도착 · ' + reward(g, order)
+    }
+    case 'display':
+      if (a.id === null) {
+        delete g.keepsake
+        return '정원 장식을 보관했어요.'
+      }
+      if (!ownsGift(g, a.id)) throw Error('이웃의 주문을 모두 마치면 받을 수 있어요.')
+      g.keepsake = a.id
+      return '정원에 놓았어요 · ' + neighbors[a.id].gift
     case 'deliver':
     case 'daily':
     case 'extra': {
@@ -617,6 +653,17 @@ export function validGame(value: unknown): value is Game {
   for (let i = 0; i < g.orders; i++) {
     for (const n of chapters[i].needs) spent[n.id] += n.count
   }
+  if (g.letters !== undefined) {
+    if (g.orders !== chapters.length || !counts(g.letters, neighbors.length)) return false
+    for (const [id, count] of g.letters.entries()) {
+      const route = neighbors[id].letters
+      if (count > route.length) return false
+      for (let step = 0; step < count; step++) {
+        for (const n of route[step].needs) spent[n.id] += n.count
+      }
+    }
+  }
+  if (g.keepsake !== undefined && !ownsGift(g, g.keepsake)) return false
   bouquets.forEach((b, i) => {
     for (const n of b.needs) spent[n.id] += g.crafted[i] * n.count
   })

@@ -11,12 +11,16 @@ import {
   growSeconds,
   missions,
   newGame,
+  neighborOrder,
+  ownsGift,
+  received,
   sellPrice,
   stages,
   story,
   upgrades,
   validGame,
 } from '../src/engine.ts'
+import { neighbors } from '../src/letters.ts'
 import type { Action, Game, Need } from '../src/engine.ts'
 
 const start = 1_800_000_000_000
@@ -336,4 +340,137 @@ test('all daily and regular order variants request unlocked items and pay more t
       check(extra(g))
     }
   }
+})
+
+test('the album unlocks only at the original ending and old v1 saves require no new fields', () => {
+  const { g, campaign, gather } = run()
+  const request = { type: 'post', id: 0, step: 0 } as const
+  assert.equal(neighborOrder(g, 0), null)
+  refused(g, request)
+  refused(g, { type: 'display', id: 0 })
+  assert.equal(validGame({ ...g, letters: neighbors.map(() => 0) }), false)
+  campaign()
+  assert.equal('letters' in g || 'keepsake' in g, false)
+  assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  assert.equal(story(g), null)
+  const first = neighborOrder(g, 0)!
+  refused(g, request)
+  gather(first.needs)
+  const unfinished = { ...g, orders: 35, claimed: [] }
+  assert.ok(validGame(unfinished))
+  refused(unfinished, request)
+  for (const id of [-1, 8, 1.25, NaN]) {
+    assert.equal(neighborOrder(g, id), null)
+    refused(g, { ...request, id })
+    refused(g, { type: 'display', id })
+  }
+  refused(g, { ...request, step: 1 })
+  refused(g, { ...request, step: -1 })
+  refused(g, { type: 'display', id: 0 })
+})
+
+test('saved letters account for exact stock spent and a stale delivery cannot consume the next order', () => {
+  const { g, campaign, gather } = run()
+  campaign()
+  const action = { type: 'post', id: 0, step: 0 } as const
+  const first = neighborOrder(g, 0)!
+  const forged = neighbors.map((_, id) => (id === 0 ? 1 : 0))
+  assert.equal(validGame({ ...g, letters: forged }), false)
+  gather(first.needs)
+  const originalStock = g.stock.slice()
+  act(g, action, start, 1)
+  assert.ok(validGame(g))
+  for (const { id } of first.needs) {
+    const stock = g.stock.slice()
+    stock[id] = originalStock[id]
+    assert.equal(validGame({ ...g, stock }), false)
+  }
+  for (const letters of [
+    null,
+    [],
+    {},
+    [1],
+    [...forged, 0],
+    ...[-1, 0.5, 4, '1', null].map((n) => [n, ...forged.slice(1)]),
+  ])
+    assert.equal(validGame({ ...g, letters }), false)
+  assert.equal(validGame({ ...g, keepsake: 0 }), false)
+  gather(neighborOrder(g, 0)!.needs)
+  const restored = JSON.parse(JSON.stringify(g))
+  refused(restored, action)
+  refused(restored, { type: 'display', id: 0 })
+  act(restored, { ...action, step: 1 }, start, 999)
+  assert.equal(received(restored, 0), 2)
+  assert.ok(validGame(restored))
+})
+
+test('all 24 letters and eight decorations from an empty wallet with a free daisy and no deadline', (t) => {
+  const { g, campaign, gather, flower, play } = run(true)
+  campaign()
+  const before = structuredClone(g)
+  g.coins = g.gems = 0
+  flower(0)
+  play('sell', 0)
+  const titles = new Set<string>()
+  const replies = new Set<string>()
+  const arrangements = new Set<string>()
+  let paid = 0
+  const batches = []
+  for (const [id, route] of neighbors.entries()) {
+    assert.equal(route.letters.length, 3)
+    let previous = 0
+    for (const [step, letter] of route.letters.entries()) {
+      const action = { type: 'post', id, step } as const
+      const order = neighborOrder(g, id)!
+      titles.add(order.title)
+      replies.add(letter.reply)
+      arrangements.add(JSON.stringify(order.needs))
+      assert.equal(new Set(order.needs.map((n) => n.id)).size, order.needs.length)
+      assert.ok(order.needs.some((n) => n.id >= crops.length))
+      assert.ok(order.coins > total(order.needs.map((n) => sellPrice(g, n.id) * n.count)))
+      assert.equal(received(g, id), step)
+      assert.ok(!ownsGift(g, id))
+      refused(g, { type: 'display', id })
+      const harvested = total(g.harvested)
+      gather(order.needs)
+      const size = total(g.harvested) - harvested
+      assert.ok(size > previous && size <= 2 * g.plots.length)
+      previous = size
+      batches.push(Math.ceil(size / g.plots.length))
+      const coins = g.coins
+      act(g, action, start + titles.size * 604800000, 100 + titles.size * 7)
+      paid += order.coins
+      assert.equal(g.coins, coins + order.coins)
+      assert.equal(received(g, id), step + 1)
+      assert.ok(validGame(g))
+      refused(g, action)
+    }
+    assert.ok(ownsGift(g, id))
+    assert.equal(neighborOrder(g, id), null)
+    refused(g, { type: 'post', id, step: 3 })
+    const snapshot = structuredClone(g)
+    act(g, { type: 'display', id }, start, 1)
+    act(g, { type: 'display', id }, start, 1)
+    assert.deepEqual(g, { ...snapshot, keepsake: id })
+    assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  }
+  assert.deepEqual([titles.size, replies.size, arrangements.size], [24, 24, 24])
+  assert.deepEqual(g.letters, Array(8).fill(3))
+  assert.equal(g.gems, 48)
+  assert.equal(g.orders, 36)
+  assert.deepEqual(g.claimed, before.claimed)
+  assert.ok(g.stock.every((n) => n === 0))
+  assert.equal(validGame({ ...g, keepsake: 8 }), false)
+  act(g, { type: 'display', id: null }, start, 1)
+  assert.equal(g.keepsake, undefined)
+  assert.ok(validGame(g))
+  t.diagnostic(
+    JSON.stringify({
+      paid,
+      coins: g.coins,
+      harvested: total(g.harvested) - total(before.harvested) - 1,
+      crafted: total(g.crafted) - total(before.crafted),
+      batches: total(batches),
+    }),
+  )
 })

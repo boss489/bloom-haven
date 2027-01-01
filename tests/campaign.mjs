@@ -5,7 +5,9 @@ import { chromium } from 'playwright'
 import { bouquets, crops, missions, story, upgrades, validGame } from '../src/engine.ts'
 
 const url = 'http://127.0.0.1:5212/bloom-haven/'
-const shot = 'docs/screenshots/festival.png'
+const includeLetters = process.argv.includes('--letters')
+const shots = includeLetters ? 'test-results/letters/' : 'docs/screenshots/'
+const shot = shots + 'festival.png'
 const browser = await chromium.launch()
 const errors = []
 let taps = 0
@@ -21,6 +23,9 @@ try {
     timezoneId: 'Asia/Seoul',
   })
   page.setDefaultTimeout(8000)
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
   page.on('pageerror', (error) => errors.push(error.message))
   const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem('bloom-haven.v1')).data)
   const state = async () => {
@@ -190,7 +195,7 @@ try {
     )
     if (width === 390 || width === 320)
       await page.screenshot({
-        path: 'docs/screenshots/garden-' + width + '.png',
+        path: shots + 'garden-' + width + '.png',
         animations: 'disabled',
         scale: 'css',
       })
@@ -198,18 +203,22 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await touch('#nav', 'open:book')
   await page.screenshot({
-    path: 'docs/screenshots/collection.png',
+    path: shots + 'collection.png',
     animations: 'disabled',
     scale: 'css',
   })
   await press('close', 'open:craft')
-  await page.screenshot({ path: 'docs/screenshots/workshop.png', animations: 'disabled', scale: 'css' })
+  await page.screenshot({ path: shots + 'workshop.png', animations: 'disabled', scale: 'css' })
   await press('close', 'open:orders', 'pin:extra')
-  await page.screenshot({ path: 'docs/screenshots/interior.png', animations: 'disabled', scale: 'css' })
+  await page.screenshot({ path: shots + 'interior.png', animations: 'disabled', scale: 'css' })
   await press('close')
   await page.reload()
   await page.locator('#plots .ripe').first().waitFor()
   assert.equal(await page.locator('.plot.ripe').count(), 12)
+  if (includeLetters) {
+    const { playLetters } = await import('./letters.mjs')
+    await playLetters(page)
+  }
   assert.deepEqual(errors, [])
   console.log('Festival OK', {
     orders: game.orders,

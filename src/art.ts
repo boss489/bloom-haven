@@ -23,7 +23,7 @@ const repeat = (n: number, draw: (i: number) => string) =>
   Array.from({ length: n }, (_, i) => draw(i)).join('')
 const svg = (v: string, content: string, cl = '') =>
   `<svg class="${cl}" aria-hidden="true" viewBox="${v}" stroke-linejoin="round" stroke-linecap="round" ${cl === 'soil' ? 'preserveAspectRatio="none"' : ''}>${content}</svg>`
-function blossom(id: number) {
+export function blossom(id: number) {
   const [light, dark, center] = colors[id]
   const ring = (n: number, shape: string, c: string, angle = 0) =>
     repeat(

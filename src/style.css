@@ -1178,3 +1178,137 @@ body.still *:after {
     letter-spacing: -1.15px;
   }
 }
+
+/* The left lawn stays clear of the door, the butterfly lights and the beds. */
+#landscape > .keepsake {
+  position: absolute;
+  left: 4%;
+  bottom: 54%;
+  width: 21%;
+  max-height: 17%;
+  filter: drop-shadow(0 2px 1px #61443244);
+}
+.albumLink {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  flex: 1;
+  color: var(--leaf);
+}
+.albumLink svg {
+  width: 36px;
+  height: 36px;
+}
+.neighbors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.neighbor {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px 7px;
+  background: #fffef7;
+  border-radius: 16px;
+  border: 1px solid #e2be84;
+  box-shadow: 0 3px #eedabb;
+}
+.neighbor .face {
+  width: 100%;
+}
+.neighbor small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  word-break: keep-all;
+}
+.neighbor strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  grid-column: 1 / -1;
+  border-radius: 10px;
+  background: #ffedc4;
+  color: #87422a;
+  padding: 2px;
+  font-size: 13px;
+}
+.neighbor .keepsake {
+  width: 30px;
+}
+.neighbor.done strong,
+.neighbor.pinned {
+  background: #def0c7;
+  border-color: #6aac6d;
+  color: #285e40;
+}
+.neighbor.pinned strong {
+  background: var(--leaf);
+  color: white;
+}
+.gift .keepsake {
+  width: 18%;
+}
+.gift > :last-child {
+  margin-left: auto;
+}
+.letter {
+  background: #fffcf1;
+  border: 1px solid #dfbf89;
+  margin-top: 0;
+}
+.postcard {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+button .postcard {
+  width: 24%;
+  margin: 0;
+  border-radius: 5px;
+}
+.letter details {
+  word-break: keep-all;
+  line-height: 1.6;
+}
+.letter summary {
+  cursor: pointer;
+  color: var(--leaf);
+  line-height: 44px;
+  touch-action: manipulation;
+}
+.letter details small {
+  display: block;
+  margin-top: 6px;
+}
+.letter p {
+  color: var(--ink);
+  line-height: 1.75;
+  font-size: 16px;
+}
+.letter .line {
+  justify-content: end;
+  border-top: 1px dashed #deb687;
+  padding-top: 10px;
+  color: #996239;
+}
+.letter .face {
+  width: 40px;
+}
+@media (max-width: 350px) {
+  .neighbor small {
+    font-size: 11px;
+  }
+  .gift h3 {
+    font-size: 14px;
+  }
+}

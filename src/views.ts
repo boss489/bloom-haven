@@ -7,6 +7,10 @@ import {
   missions,
   upgrades,
   story,
+  customers,
+  neighborOrder,
+  received,
+  ownsGift,
   daily,
   extra,
   dailyProgress,
@@ -20,6 +24,8 @@ import {
 import { plan } from './planting.ts'
 import { flower, icon, cropArt, soil } from './art.ts'
 import { portrait, interior } from './atelier.ts'
+import { neighbors } from './letters.ts'
+import { keepsake, postcard } from './postcards.ts'
 import { products, roofs, adLimit, adValue, used, type Market } from './market.ts'
 import type { Clock } from './vault.ts'
 
@@ -32,8 +38,17 @@ export type Profile = {
   vibrate: boolean
   pin: OrderKind
 }
-export type OrderKind = 'deliver' | 'daily' | 'extra'
-export type View = { data: Profile; c: Clock; status: string; page: string; focus: number }
+const keys = ['deliver', 'daily', 'extra'] as const
+// A number pins one returning customer's route, including portrait zero.
+export type OrderKind = (typeof keys)[number] | number
+export type View = {
+  data: Profile
+  c: Clock
+  status: string
+  page: string
+  focus: number
+  step?: number
+}
 const btn = (cmd: string, label: string, cl = '', disabled = false, title = '') =>
   `<button data-cmd="${cmd}" class="${cl}" ${disabled ? 'disabled' : ''} ${title ? 'aria-label="' + title + '"' : ''}>${label}</button>`
 const price = (n: number, gem = false, compact = false) =>
@@ -44,10 +59,17 @@ const bar = (n: number, max: number) => `<progress value="${Math.min(n, max)}" m
 const ready = (g: Game, n: Need[]) => n.every((x) => g.stock[x.id] >= x.count)
 const needs = (g: Game, n: Need[]) =>
   `<div class="needs">${n.map((x) => btn((x.id < 15 ? 'select:' : 'recipe:') + x.id, `${flower(x.id)}<span>${itemName(x.id)}<b>${g.stock[x.id]} / ${x.count}</b></span>`, g.stock[x.id] >= x.count ? 'have' : 'lack')).join('')}</div>`
-export const current = (g: Game, c: Clock, key: OrderKind) =>
-  key === 'deliver' ? story(g) : key === 'daily' ? daily(g, c.day) : extra(g)
-const keys: OrderKind[] = ['deliver', 'daily', 'extra']
+export function current(g: Game, c: Clock, key: OrderKind) {
+  if (typeof key === 'number') return neighborOrder(g, key)
+  return key === 'deliver' ? story(g) : key === 'daily' ? daily(g, c.day) : extra(g)
+}
 const kinds = { deliver: '이야기', daily: '오늘', extra: '단골' }
+const delivery = (g: Game, pin: OrderKind) =>
+  typeof pin === 'number' ? 'post:' + pin + ':' + received(g, pin) : pin
+const orderLabel = (g: Game, pin: OrderKind) =>
+  typeof pin === 'number'
+    ? '이웃 ' + (received(g, pin) + 1) + '/' + neighbors[pin].letters.length
+    : kinds[pin] + (pin === 'deliver' ? ' ' + (g.orders + 1) + '/36' : '')
 const names = ['꽃집', '도감', '확장', '미션', '상점']
 const navIcons = ['house', 'book', 'grow', 'task', 'cart']
 const tabs = (group: string[], titles: string[], page: string) =>
@@ -107,12 +129,14 @@ export function home(v: View) {
     btn('open:event', icon('star') + eventText, 'challenge ' + ev.status) +
     (c.pending ? btn('open:away', price(c.pending) + ' 받기', 'away') : '') +
     (v.status || c.warning ? btn('open:settings', v.status || '시계 확인', 'warning') : '')
+  const pin = d.pin,
+    o = current(g, c, pin)
   const nav = ['orders', 'book', 'grow', 'mission', 'store']
     .map((p, i) =>
       btn(
         'open:' + p,
         icon(navIcons[i]) + names[i],
-        (i === 3 && alert) || (i === 0 && story(g) && ready(g, story(g)!.needs)) ? 'dot' : '',
+        (i === 3 && alert) || (i === 0 && o && ready(g, o.needs)) ? 'dot' : '',
       ),
     )
     .join('')
@@ -143,15 +167,15 @@ export function home(v: View) {
   if (d.guide === 3 && !sets[1].length) tip = '씨앗을 심고 물방울을 눌러 보세요'
   if (d.guide === 4 && !sets[3].length) tip = '활짝 핀 꽃을 한 번 더 수확해요'
   const guide = btn('open:help', tip + ' <b>?</b>', 'tips')
-  const pin = d.pin,
-    o = current(g, c, pin)
   const card = o
     ? `<div class="customer">
  ${btn('open:orders', portrait(o.avatar), 'face', false, o.customer + ' 주문 보기')}
- <button class="orderText" data-cmd="open:orders"><span>${kinds[pin]} ${pin === 'deliver' ? g.orders + 1 + '/36' : ''} · ${o.customer}</span>
+ <button class="orderText" data-cmd="open:orders"><span>${orderLabel(g, pin)} · ${o.customer}</span>
  <b>${o.needs.map((n) => itemName(n.id) + ' ' + g.stock[n.id] + '/' + n.count).join(' · ')}</b></button>
- ${btn(ready(g, o.needs) ? pin : 'open:orders', (ready(g, o.needs) ? '납품' : '주문 보기') + price(o.coins), ready(g, o.needs) ? 'main' : 'honey')}</div>`
-    : `<div class="customer">${icon('star')}<b>${pin === 'daily' ? '오늘의 주문 완료' : g.orders === 36 ? '꽃 축제가 열렸어요!' : here(g) + ' 주문 완료'}</b>${pin === 'daily' ? btn('open:orders', '다른 주문', 'main') : g.orders === 36 ? btn('open:win', '축제 보기', 'main') : btn('open:grow', '다음 지역', 'main')}</div>`
+ ${btn(ready(g, o.needs) ? delivery(g, pin) : 'open:orders', (ready(g, o.needs) ? '납품' : '주문 보기') + price(o.coins), ready(g, o.needs) ? 'main' : 'honey')}</div>`
+    : pin === 'deliver' && g.orders === 36
+      ? `<div class="customer">${btn('open:album', icon('book') + '이웃 엽서 ' + tally(g), 'albumLink') + btn('open:win', '축제 보기', 'main')}</div>`
+      : `<div class="customer">${icon('star')}<b>${pin === 'daily' ? '오늘의 주문 완료' : here(g) + ' 주문 완료'}</b>${pin === 'daily' ? btn('open:orders', '다른 주문', 'main') : btn('open:grow', '다음 지역', 'main')}</div>`
   const seed = crops[g.selected]
   const deck = `<div class="deck">${btn('open:seeds', flower(g.selected) + `<span><small>씨앗 선택  ›</small><b>${seed.name}</b>${seed.cost ? price(seed.cost) : '무료'} · ${growSeconds(g, g.selected)}초</span>`, 'picker')}
  ${btn('open:craft', flower(15) + '꽃다발', 'kit')}
@@ -178,17 +202,21 @@ function orders(g: Game, v: View) {
   const active = v.data.pin
   const o = current(g, v.c, active)
   const status =
-    active === 'daily'
-      ? '오늘 ' + dailyProgress(g, v.c.day) + '/3 · 한국 시간 자정 갱신'
-      : active === 'extra'
-        ? '단골 주문 ' + g.extras + '건 완료 · 횟수 제한 없음'
-        : here(g) + ' · 이야기 주문 ' + g.orders + '/36 완료'
-  return `<div class="inside">${interior(g.shop, v.data.market.decor)}</div><div class="tabs">${keys.map((k) => btn('pin:' + k, kinds[k], active === k ? 'chosen' : '')).join('')}</div>
- <p>${status}</p>${
+    typeof active === 'number'
+      ? btn('route:' + active, '‹ ' + neighbors[active].title + ' · ' + orderLabel(g, active), 'link')
+      : active === 'daily'
+        ? '오늘 ' + dailyProgress(g, v.c.day) + '/3 · 한국 시간 자정 갱신'
+        : active === 'extra'
+          ? '단골 주문 ' + g.extras + '건 완료 · 횟수 제한 없음'
+          : here(g) + ' · 이야기 주문 ' + g.orders + '/36 완료'
+  const album =
+    g.orders === 36 ? btn('open:album', '이웃 엽서', typeof active === 'number' ? 'chosen' : '') : ''
+  return `${typeof active === 'number' ? '' : '<div class="inside">' + interior(g.shop, v.data.market.decor) + '</div>'}<div class="tabs">${keys.map((k) => btn('pin:' + k, kinds[k], active === k ? 'chosen' : '')).join('')}${album}</div>
+ ${typeof active === 'number' ? status : '<p>' + status + '</p>'}${
    o
      ? `<div class="box"><div class="line"><div class="face">${portrait(o.avatar)}</div><div><small>${o.customer}</small><h3>${o.title}</h3></div></div>
  <p>“${o.line}”</p>${needs(g, o.needs)}
- <div class="line between"><b>보상 ${reward(o)}</b>${btn(active, '납품하기', 'main', !ready(g, o.needs))}</div>${helper(g, o)}</div><p>필요한 꽃을 누르면 씨앗을 고를 수 있어요. 꽃다발을 누르면 만드는 법이 나와요.</p>`
+ <div class="line between"><b>보상 ${reward(o)}</b>${btn(delivery(g, active), '납품하기', 'main', !ready(g, o.needs))}</div>${helper(g, o)}</div><p>필요한 꽃을 누르면 씨앗을 고를 수 있어요. 꽃다발을 누르면 만드는 법이 나와요.</p>`
      : active === 'daily'
        ? '<p>오늘은 주문을 모두 마쳤어요. 내일 새 손님이 찾아와요.</p>'
        : g.orders === 36
@@ -197,6 +225,89 @@ function orders(g: Game, v: View) {
  }
  <div class="row">${btn('open:craft', '꽃다발 만들기', 'alt') + btn('open:bag', '재고 판매', 'alt')}</div>`
 }
+const totalLetters = neighbors.reduce((n, r) => n + r.letters.length, 0)
+const collected = (g: Game) => (g.letters ?? []).reduce((n, count) => n + count, 0)
+const tally = (g: Game) => collected(g) + '/' + totalLetters
+const albumLink = (g: Game) => btn('open:album', '이웃 엽서 ' + tally(g) + '  ›', 'honey full')
+
+function album(g: Game, pin: OrderKind) {
+  const complete = neighbors.filter((_, id) => ownsGift(g, id)).length
+  const rows = neighbors
+    .map((route, id) => {
+      const count = received(g, id)
+      const done = ownsGift(g, id)
+      let status = count ? '이어서' : '시작'
+      if (pin === id) status = '선택 중'
+      if (done) status = g.keepsake === id ? '전시 중' : '완료'
+      return btn(
+        'route:' + id,
+        `
+      <span class="face">${portrait(id)}</span>
+      <span><b>${customers[id]}</b><small>${route.title}</small></span>
+      <strong>${done ? keepsake(id) : ''}${status} · ${count}/${route.letters.length}</strong>`,
+        'neighbor' + (pin === id ? ' pinned' : done ? ' done' : ''),
+      )
+    })
+    .join('')
+  return `<div class="line between"><b>감사 엽서 ${tally(g)}</b><b>정원 장식 ${complete}/${neighbors.length}</b></div>
+    ${bar(collected(g), totalLetters)}
+    ${
+      complete === neighbors.length
+        ? '<div class="box highlight"><h3>엽서 한 권을 다 채웠어요!</h3><p>“첫 데이지부터 오늘까지, 우리 곁에 늘 꽃이 있었어요. 이번엔 우리가 꽃집으로 놀러 갈게요.”<br>— 여덟 이웃이 함께</p></div>'
+        : '<p>이웃을 골라 꽃을 전하면 엽서가 와요. 세 번째엔 정원 장식도 받아요. 기한은 없으니 천천히 둘러보세요.</p>'
+    }
+    <div class="neighbors">${rows}</div>
+    ${btn('open:orders', '꽃집으로', 'alt full')}`
+}
+
+function gift(g: Game, id: number) {
+  const equipped = g.keepsake === id
+  return `<div class="box line gift">${keepsake(id)}
+    <div><small>${equipped ? '정원에 전시 중' : ownsGift(g, id) ? '받은 장식' : '엽서 3장 보상'}</small>
+    <h3>${neighbors[id].gift}</h3></div>
+    ${ownsGift(g, id) ? btn('display:' + (equipped ? 'off' : id), equipped ? '보관' : g.keepsake === undefined ? '정원에 놓기' : '바꿔 놓기', 'main') : icon('lock')}</div>`
+}
+
+function routePage(g: Game, id: number) {
+  const route = neighbors[id]
+  const count = received(g, id)
+  const chapters = route.letters
+    .map((letter, step) => {
+      const done = step < count
+      const locked = step > count
+      const status = done ? '엽서 읽기' : locked ? '앞 주문 완료 후' : '주문 보기'
+      return btn(
+        done ? 'note:' + id + ':' + step : locked ? 'locked' : 'visit:' + id,
+        `${done ? postcard(id, step) : ''}<b>${step + 1}. ${letter.title}</b><span>${status}</span>`,
+        'between line full ' + (done ? 'alt' : 'main'),
+        locked,
+      )
+    })
+    .join('')
+  return `${btn('open:album', '‹ 이웃 엽서 ' + tally(g), 'link')}
+    <div class="line"><div class="face">${portrait(id)}</div>
+    <div><small>${customers[id]} · 엽서 ${count}/${route.letters.length}</small><h2>${route.title}</h2></div></div>
+    ${bar(count, route.letters.length)}${chapters}${gift(g, id)}
+    <p>${ownsGift(g, id) ? '정원에는 장식 하나를 놓을 수 있어요. 바꾼 장식은 여기서 다시 꺼내세요.' : '주문을 고르면 농장에 표시돼요. 다른 이웃을 만나도 엽서와 재고는 그대로 남아요.'}</p>`
+}
+
+function notePage(g: Game, id: number, step: number) {
+  const route = neighbors[id]
+  if (!Number.isInteger(step) || step < 0 || step >= received(g, id)) return routePage(g, id)
+  const letter = route.letters[step]
+  return `<article class="box letter">
+    ${postcard(id, step)}
+    <small>${route.title} · ${step + 1}/${route.letters.length}</small><h2>${letter.title}</h2>
+    <p>${letter.reply}</p>
+    <div class="line"><div class="face">${portrait(id)}</div>${customers[id]} 드림</div>
+    <details><summary>그날의 주문 다시 보기</summary>“${letter.line}”
+      <small>${letter.needs.map((n) => itemName(n.id) + ' × ' + n.count).join(' · ')}</small>
+    </details>
+  </article>
+  ${ownsGift(g, id) ? gift(g, id) : btn('visit:' + id, '다음 주문 · ' + route.letters[received(g, id)].title, 'main full')}
+  <div class="row">${btn('route:' + id, '이야기 목록', 'alt') + btn('open:album', '이웃 엽서 ' + tally(g), 'honey')}</div>`
+}
+
 function workshop(g: Game, page: string, id: number) {
   const single = page === 'recipe'
   const list = bouquets
@@ -250,6 +361,7 @@ function inventory(g: Game, page: string) {
   return (
     (seeds ? '' : tabs(['book', 'bag'], ['도감', '재고 판매'], page)) +
     `<p>${shelf ? '품목을 누르면 보유한 재고를 한 개씩 판매해요.' : seeds ? '씨앗값은 밭에 심을 때마다 한 번씩 들어요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
+    (page === 'book' && g.orders === 36 ? albumLink(g) : '') +
     (rows
       ? '<div class="inventory">' + rows + '</div>'
       : '<div class="box">아직 팔 꽃이 없어요. 밭에서 꽃을 수확해 보세요.</div>')
@@ -336,6 +448,9 @@ function market(v: View) {
 }
 const titles: Record<string, string> = {
   orders: '작은 꽃집',
+  album: '축제 후 · 이웃 엽서',
+  route: '이웃 이야기',
+  note: '감사 엽서',
   book: '꽃 도감',
   bag: '보관함',
   seeds: '씨앗 고르기',
@@ -362,6 +477,14 @@ export function panel(v: View) {
     c = v.c
   const content = () => {
     switch (v.page) {
+      case 'album':
+      case 'route':
+      case 'note':
+        if (g.orders !== 36) return orders(g, v)
+        if (v.page === 'album' || !neighbors[v.focus]) return album(g, d.pin)
+        return v.page === 'note' && v.step !== undefined
+          ? notePage(g, v.focus, v.step)
+          : routePage(g, v.focus)
       case 'orders':
         return orders(g, v)
       case 'recipe':
@@ -401,7 +524,7 @@ export function panel(v: View) {
           .map((x) => x.name)
           .join(' · ')}</p>${btn('open:seeds', '새 씨앗 보기', 'main')}</div>`
       case 'win':
-        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>모든 꽃 100송이 수확과 축제의 나비등에 도전해 보세요.</p>${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
+        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
       case 'settings':
         return `<div class="box"><h3>${v.status || '이 브라우저에 자동 저장 중'}</h3><p>${here(g)} · 주문 ${g.orders}/36 · 저장 버전 1</p>
  ${c.warning ? '<p>시계가 크게 바뀌어 시간 보상을 잠시 멈췄어요. 기기의 날짜와 시간을 확인해 주세요. 재배는 계속할 수 있어요.</p>' : ''}

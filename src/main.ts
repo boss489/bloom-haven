@@ -1,7 +1,18 @@
 import { sound } from './sound.ts'
 import type { Cue } from './samples.ts'
 import './style.css'
-import { act, newGame, validGame, crops, eventInfo, type Action } from './engine.ts'
+import {
+  act,
+  newGame,
+  validGame,
+  crops,
+  eventInfo,
+  neighborOrder,
+  received,
+  type Action,
+} from './engine.ts'
+import { neighbors } from './letters.ts'
+import { keepsake } from './postcards.ts'
 import { plantOrder } from './planting.ts'
 import { garden } from './garden.ts'
 import {
@@ -15,7 +26,7 @@ import {
   products,
 } from './market.ts'
 import { Vault, advance } from './vault.ts'
-import { current, home, plot, panel, groups, type Profile, type OrderKind, type View } from './views.ts'
+import { current, home, plot, panel, groups, type Profile, type View } from './views.ts'
 
 const $ = (id: string) => document.getElementById(id)!
 const previousHtml = new Map<string, string>()
@@ -34,7 +45,9 @@ function valid(x: unknown): x is Profile {
     !!d &&
     validGame(d.game) &&
     validMarket(d.market) &&
-    ['daily', 'extra', 'deliver'].includes(d.pin) &&
+    (typeof d.pin === 'number'
+      ? !!neighborOrder(d.game, d.pin)
+      : ['daily', 'extra', 'deliver'].includes(d.pin)) &&
     typeof d.vibrate === 'boolean' &&
     typeof d.motion === 'boolean' &&
     [0, 1, 2].includes(d.lights) &&
@@ -130,11 +143,12 @@ function display(refreshPanel = true, keep = false) {
   const d = v.data,
     g = d.game
   document.body.classList.toggle('still', !d.motion)
-  const scene = [g.stage, g.shop, g.greenhouse, d.market.decor, d.lights].join(',')
+  const scene = [g.stage, g.shop, g.greenhouse, d.market.decor, d.lights, g.keepsake].join(',')
   if (lastGarden !== scene) {
     lastGarden = scene
     $('landscape').innerHTML =
       garden(g.stage, g.shop, g.greenhouse, d.market.decor) +
+      (g.keepsake === undefined ? '' : keepsake(g.keepsake)) +
       (d.lights === 1
         ? '<div class="lights">' +
           '<svg viewBox="0 0 36 34" aria-hidden="true"><path stroke="#b26d2b" stroke-width="2" fill="#ffe368" d="M18 16C-2-17-5 18 9 19C-2 28 15 36 18 21C20 36 38 28 27 19C41 18 38-17 18 16Z"/><path d="M17 19L7 10L13 20ZM19 19L29 10L23 20Z" fill="#fffad4"/><path d="M18 14V23" stroke="#995238" stroke-width="3" stroke-linecap="round"/></svg>'.repeat(
@@ -197,7 +211,7 @@ function resume() {
       : old === 'locked' || old === 'confirm' || old === 'away'
         ? ''
         : old || ''
-    v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, status }
+    v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, step: v?.step, status }
     if (s.status === 'recovered') toast('백업에서 저장 기록을 복구했어요.')
     if (temporary) toast(status + ' · 기존 저장은 덮어쓰지 않아요.')
   } else if (v.page === 'locked') v.page = ''
@@ -268,7 +282,7 @@ function interact(cmd: string, target: HTMLElement) {
   }
   if (!active) return
   sync()
-  const [op, arg] = cmd.split(':'),
+  const [op, arg, index] = cmd.split(':'),
     id = Number(arg)
   const d = v.data,
     g = d.game,
@@ -297,9 +311,38 @@ function interact(cmd: string, target: HTMLElement) {
       dirty = particles = false
       break
     case 'pin':
-      d.pin = arg as OrderKind
+      if (arg !== 'deliver' && arg !== 'daily' && arg !== 'extra') return
+      d.pin = arg
       v.page = 'orders'
       particles = false
+      break
+    case 'route':
+    case 'note':
+      if (g.orders !== 36 || !Number.isInteger(id) || !neighbors[id]) return
+      v.focus = id
+      v.step = op === 'note' ? Number(index) : undefined
+      v.page = op
+      dirty = particles = false
+      break
+    case 'visit':
+      if (!neighborOrder(g, id)) throw Error('이웃의 주문을 다시 확인해 주세요.')
+      d.pin = id
+      v.page = 'orders'
+      particles = false
+      break
+    case 'post':
+      if (d.pin !== id) throw Error('선택한 이웃의 주문을 확인해 주세요.')
+      message = run({ type: 'post', id, step: Number(index) })
+      if (!neighborOrder(g, id)) d.pin = 'deliver'
+      v.focus = id
+      v.step = received(g, id) - 1
+      v.page = 'note'
+      party = true
+      clip = 'order'
+      break
+    case 'display':
+      message = run({ type: 'display', id: arg === 'off' ? null : id })
+      v.page = ''
       break
     case 'sound':
     case 'music':
