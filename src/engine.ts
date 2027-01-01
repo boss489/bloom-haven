@@ -1,4 +1,5 @@
 import { neighbors } from './letters.ts'
+import { invited, pairs, photos } from './commissions.ts'
 
 export type Need = { id: number; count: number }
 export type Order = {
@@ -25,6 +26,7 @@ export type Game = {
   // Absent on earlier v1 saves and until the first post-festival delivery.
   letters?: number[]
   keepsake?: number
+  photos?: number[]
   extras: number
   claimed: number[]
   dailyDay: number
@@ -36,6 +38,7 @@ export type Game = {
 
 type UpgradeType = 'shop' | 'greenhouse' | 'land' | 'stage'
 export type Action =
+  | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
   | { type: 'display'; id: number | null }
   | { type: 'plot' | 'select' | 'craft' | 'sell' | 'claim'; id: number }
@@ -280,6 +283,22 @@ export function neighborOrder(g: Game, id: number): Order | null {
   return quote(g, request(id, letter.title, letter.line, ...letter.needs), 40 + 20 * step, step + 1)
 }
 
+export const pairName = (index: number) => {
+  const { left, right } = pairs[index]
+  return [left, right].map((id) => customers[id].split(' ')[1]).join(' × ')
+}
+
+export function commission(g: Game, id: number): Order | null {
+  const taken = g.photos ?? []
+  if (g.orders !== chapters.length || !integer(id, photos.length - 1) || taken.includes(id)) return null
+  const shot = photos[id]
+  if (!invited(taken, shot.pair)) return null
+  const { left, line } = pairs[shot.pair]
+  const req = request(left, shot.name, line, ...shot.needs)
+  req.customer = pairName(shot.pair)
+  return quote(g, req, 60, shot.after === undefined ? 1 : 2)
+}
+
 export const dailyProgress = (g: Game, day: number) => (g.dailyDay === day ? g.dailyCount : 0)
 
 export function daily(g: Game, day: number): Order | null {
@@ -521,6 +540,14 @@ export function act(g: Game, a: Action, now: number, day: number): string {
       g.claimed.push(a.id)
       return reward(g, mission)
     }
+    case 'photo': {
+      const order = commission(g, a.id)
+      if (!order) throw Error('사진첩에서 다른 의뢰를 골라 주세요.')
+      consume(g, order.needs)
+      g.photos ??= []
+      g.photos.push(a.id)
+      return '기념사진 도착 · ' + reward(g, order)
+    }
     case 'post': {
       // Match the displayed step too. A stale tap must never fill the next order.
       const order = neighborOrder(g, a.id)
@@ -664,6 +691,17 @@ export function validGame(value: unknown): value is Game {
     }
   }
   if (g.keepsake !== undefined && !ownsGift(g, g.keepsake)) return false
+  if (g.photos !== undefined) {
+    if (g.orders !== chapters.length || !Array.isArray(g.photos) || g.photos.length > photos.length)
+      return false
+    const seen: number[] = []
+    for (const id of g.photos) {
+      if (!integer(id, photos.length - 1) || seen.includes(id) || !invited(seen, photos[id].pair))
+        return false
+      for (const n of photos[id].needs) spent[n.id] += n.count
+      seen.push(id)
+    }
+  }
   bouquets.forEach((b, i) => {
     for (const n of b.needs) spent[n.id] += g.crafted[i] * n.count
   })

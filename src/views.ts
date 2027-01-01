@@ -8,6 +8,8 @@ import {
   upgrades,
   story,
   customers,
+  commission,
+  pairName,
   neighborOrder,
   received,
   ownsGift,
@@ -21,7 +23,9 @@ import {
   type Game,
   type Order,
 } from './engine.ts'
-import { plan } from './planting.ts'
+import { plan, requirements, shortages } from './planting.ts'
+import { invited, pairs, photos } from './commissions.ts'
+import { photograph } from './photoArt.ts'
 import { flower, icon, cropArt, soil } from './art.ts'
 import { portrait, interior } from './atelier.ts'
 import { neighbors } from './letters.ts'
@@ -40,7 +44,7 @@ export type Profile = {
 }
 const keys = ['deliver', 'daily', 'extra'] as const
 // A number pins one returning customer's route, including portrait zero.
-export type OrderKind = (typeof keys)[number] | number
+export type OrderKind = (typeof keys)[number] | number | { photo: number }
 export type View = {
   data: Profile
   c: Clock
@@ -48,6 +52,14 @@ export type View = {
   page: string
   focus: number
   step?: number
+  confirmStock?: {
+    type: 'craft' | 'sell'
+    id: number
+    risk: Need[]
+    from: string
+    scroll: number
+    day: number
+  }
 }
 const btn = (cmd: string, label: string, cl = '', disabled = false, title = '') =>
   `<button data-cmd="${cmd}" class="${cl}" ${disabled ? 'disabled' : ''} ${title ? 'aria-label="' + title + '"' : ''}>${label}</button>`
@@ -60,16 +72,23 @@ const ready = (g: Game, n: Need[]) => n.every((x) => g.stock[x.id] >= x.count)
 const needs = (g: Game, n: Need[]) =>
   `<div class="needs">${n.map((x) => btn((x.id < 15 ? 'select:' : 'recipe:') + x.id, `${flower(x.id)}<span>${itemName(x.id)}<b>${g.stock[x.id]} / ${x.count}</b></span>`, g.stock[x.id] >= x.count ? 'have' : 'lack')).join('')}</div>`
 export function current(g: Game, c: Clock, key: OrderKind) {
+  if (typeof key === 'object') return commission(g, key.photo)
   if (typeof key === 'number') return neighborOrder(g, key)
   return key === 'deliver' ? story(g) : key === 'daily' ? daily(g, c.day) : extra(g)
 }
 const kinds = { deliver: '이야기', daily: '오늘', extra: '단골' }
 const delivery = (g: Game, pin: OrderKind) =>
-  typeof pin === 'number' ? 'post:' + pin + ':' + received(g, pin) : pin
+  typeof pin === 'object'
+    ? 'photo:' + pin.photo
+    : typeof pin === 'number'
+      ? 'post:' + pin + ':' + received(g, pin)
+      : pin
 const orderLabel = (g: Game, pin: OrderKind) =>
-  typeof pin === 'number'
-    ? '이웃 ' + (received(g, pin) + 1) + '/' + neighbors[pin].letters.length
-    : kinds[pin] + (pin === 'deliver' ? ' ' + (g.orders + 1) + '/36' : '')
+  typeof pin === 'object'
+    ? '특별 의뢰'
+    : typeof pin === 'number'
+      ? '이웃 ' + (received(g, pin) + 1) + '/' + neighbors[pin].letters.length
+      : kinds[pin] + (pin === 'deliver' ? ' ' + (g.orders + 1) + '/36' : '')
 const names = ['꽃집', '도감', '확장', '미션', '상점']
 const navIcons = ['house', 'book', 'grow', 'task', 'cart']
 const tabs = (group: string[], titles: string[], page: string) =>
@@ -183,16 +202,19 @@ export function home(v: View) {
   return { hud, places, nav, guide, work: card + deck }
 }
 
-function helper(g: Game, o: Order | null) {
+function helper(g: Game, o: Order | null, summaryShown = false) {
   if (!g.shop || !o || ready(g, o.needs)) return ''
   const p = plan(g, o.needs)
   if (!p.seeds.length)
     return p.remaining
       ? '<p>밭이 가득 찼어요. 수확하면 필요한 꽃을 더 심을 수 있어요.</p>'
       : '<p>필요한 꽃은 이미 심었거나 수확했어요. 밭과 꽃다발 작업대를 확인하세요.</p>'
-  const summary = [...new Set(p.seeds)]
-    .map((i) => itemName(i) + ' ' + p.seeds.filter((id) => id === i).length)
-    .join(' · ')
+  const summary =
+    summaryShown && !p.remaining
+      ? ''
+      : [...new Set(p.seeds)]
+          .map((i) => itemName(i) + ' ' + p.seeds.filter((id) => id === i).length)
+          .join(' · ')
   return `<div class="assist"><small>${summary}${p.remaining ? ' · 다음에 ' + p.remaining + '송이 더 필요해요' : ''}</small>
  ${btn('plan', '주문에 맞춰 심기 ' + price(p.cost), 'alt full', p.cost > g.coins)}
  ${p.cost > g.coins ? '<small>코인이 부족해요. 낱개로 심거나 보관함에서 꽃을 팔아 보세요.</small>' : ''}</div>`
@@ -201,20 +223,24 @@ function helper(g: Game, o: Order | null) {
 function orders(g: Game, v: View) {
   const active = v.data.pin
   const o = current(g, v.c, active)
+  const duo = typeof active === 'object' ? photos[active.photo].pair : undefined
   const status =
-    typeof active === 'number'
-      ? btn('route:' + active, '‹ ' + neighbors[active].title + ' · ' + orderLabel(g, active), 'link')
-      : active === 'daily'
-        ? '오늘 ' + dailyProgress(g, v.c.day) + '/3 · 한국 시간 자정 갱신'
-        : active === 'extra'
-          ? '단골 주문 ' + g.extras + '건 완료 · 횟수 제한 없음'
-          : here(g) + ' · 이야기 주문 ' + g.orders + '/36 완료'
+    duo !== undefined
+      ? btn('pair:' + duo, '‹ ' + pairs[duo].title + ' · 꽃다발 바꾸기', 'link')
+      : typeof active === 'number'
+        ? btn('route:' + active, '‹ ' + neighbors[active].title + ' · ' + orderLabel(g, active), 'link')
+        : active === 'daily'
+          ? '오늘 ' + dailyProgress(g, v.c.day) + '/3 · 한국 시간 자정 갱신'
+          : active === 'extra'
+            ? '단골 주문 ' + g.extras + '건 완료 · 횟수 제한 없음'
+            : here(g) + ' · 이야기 주문 ' + g.orders + '/36 완료'
   const album =
     g.orders === 36 ? btn('open:album', '이웃 엽서', typeof active === 'number' ? 'chosen' : '') : ''
-  return `${typeof active === 'number' ? '' : '<div class="inside">' + interior(g.shop, v.data.market.decor) + '</div>'}<div class="tabs">${keys.map((k) => btn('pin:' + k, kinds[k], active === k ? 'chosen' : '')).join('')}${album}</div>
- ${typeof active === 'number' ? status : '<p>' + status + '</p>'}${
+  return `${typeof active !== 'string' ? '' : '<div class="inside">' + interior(g.shop, v.data.market.decor) + '</div>'}<div class="tabs">${keys.map((k) => btn('pin:' + k, kinds[k], active === k ? 'chosen' : '')).join('')}${album}</div>
+ ${studioLink(g)}
+ ${typeof active !== 'string' ? status : '<p>' + status + '</p>'}${
    o
-     ? `<div class="box"><div class="line"><div class="face">${portrait(o.avatar)}</div><div><small>${o.customer}</small><h3>${o.title}</h3></div></div>
+     ? `<div class="box"><div class="line">${duo === undefined ? '<div class="face">' + portrait(o.avatar) + '</div>' : faces(duo)}<div><small>${o.customer}</small><h3>${o.title}</h3></div></div>
  <p>“${o.line}”</p>${needs(g, o.needs)}
  <div class="line between"><b>보상 ${reward(o)}</b>${btn(delivery(g, active), '납품하기', 'main', !ready(g, o.needs))}</div>${helper(g, o)}</div><p>필요한 꽃을 누르면 씨앗을 고를 수 있어요. 꽃다발을 누르면 만드는 법이 나와요.</p>`
      : active === 'daily'
@@ -256,7 +282,7 @@ function album(g: Game, pin: OrderKind) {
         ? '<div class="box highlight"><h3>엽서 한 권을 다 채웠어요!</h3><p>“첫 데이지부터 오늘까지, 우리 곁에 늘 꽃이 있었어요. 이번엔 우리가 꽃집으로 놀러 갈게요.”<br>— 여덟 이웃이 함께</p></div>'
         : '<p>이웃을 골라 꽃을 전하면 엽서가 와요. 세 번째엔 정원 장식도 받아요. 기한은 없으니 천천히 둘러보세요.</p>'
     }
-    <div class="neighbors">${rows}</div>
+    ${studioLink(g)}<div class="neighbors">${rows}</div>
     ${btn('open:orders', '꽃집으로', 'alt full')}`
 }
 
@@ -308,23 +334,155 @@ function notePage(g: Game, id: number, step: number) {
   <div class="row">${btn('route:' + id, '이야기 목록', 'alt') + btn('open:album', '이웃 엽서 ' + tally(g), 'honey')}</div>`
 }
 
-function workshop(g: Game, page: string, id: number) {
-  const single = page === 'recipe'
-  const list = bouquets
-    .map((b, i) => {
-      const n = 15 + i
-      if (single && n !== id) return ''
-      const open = b.stage <= g.stage
-      return `<div class="box ${open ? '' : 'locked'}"><div class="line">${flower(n)}<div><h3>${b.name}</h3><small>보유 ${g.stock[n]}개 · 판매 ${price(sellPrice(g, n))}</small></div></div>${open ? needs(g, b.needs) + btn('craft:' + n, '꽃다발 묶기', 'main full', !ready(g, b.needs)) : '<p>' + stages[b.stage].name + '에서 열려요.</p>'}</div>`
+const photoTally = (g: Game) => (g.photos?.length ?? 0) + '/' + photos.length
+const studioLink = (g: Game) =>
+  g.orders === 36
+    ? btn('open:studio', icon('book') + '특별 의뢰 · 사진첩 ' + photoTally(g) + '  ›', 'alt full')
+    : ''
+const faces = (index: number) =>
+  `<span class="duo">${portrait(pairs[index].left)}${portrait(pairs[index].right)}</span>`
+const contents = (list: Need[]) => list.map((n) => itemName(n.id) + ' × ' + n.count).join(' · ')
+
+function studio(g: Game, pin: OrderKind) {
+  const ids = g.photos ?? []
+  const starts = pairs.filter((p) => p.after === undefined).length
+  const first = ids.filter(
+    (id, i) =>
+      photos[id].after === undefined &&
+      ids.findIndex((other) => photos[other].pair === photos[id].pair) === i,
+  )
+  const joined = first.length
+  function section(initial: boolean) {
+    return pairs
+      .map((pair, i) => {
+        if ((pair.after === undefined) !== initial || !invited(ids, i)) return ''
+        const count = ids.filter((id) => photos[id].pair === i).length
+        const pinned = typeof pin === 'object' && photos[pin.photo].pair === i
+        return btn(
+          'pair:' + i,
+          `${faces(i)}<b>${pair.title}</b><small>${pairName(i)}</small>
+        <strong>${pinned ? '선택 중' : count === 2 ? '사진 보기' : '의뢰'} · ${count}/2</strong>`,
+          'neighbor session' + (pinned ? ' pinned' : count === 2 ? ' done' : ''),
+        )
+      })
+      .join('')
+  }
+  const follow = section(false)
+  return `<div class="line between"><h3>기념사진 ${photoTally(g)}</h3>${btn('open:orders', '꽃집으로 ›', 'link')}</div>
+    ${
+      joined === starts
+        ? `<article class="print">${photograph(first)}<h3>${ids.length === photos.length ? '마지막 한 장까지 다 모았어요!' : '네 팀이 한자리에 모였어요!'}</h3>
+    <p>${ids.length === photos.length ? '사진첩을 덮으려니 꽃잎 하나가 툭 떨어졌어요. 첫 축제 날부터 간직한 데이지예요.' : '이번엔 하늘도 늦지 않았어요. 다 같이 셋을 세고 줄을 당겼거든요.'}</p>
+    <small>처음 보낸 꽃 · ${first.map((id) => photos[id].name).join(' · ')}</small></article>`
+        : `<p>네 팀에 한 번씩 배달하면 단체 사진을 받아요. 팀마다 처음 고른 꽃으로 사진을 꾸며요.</p>${bar(joined, starts)}`
+    }
+    <h3>첫 만남 · ${joined}/${starts}팀</h3>
+    <div class="neighbors">${section(true)}</div>
+    <h3>다음 초대 · ${pairs.filter((p, i) => p.after !== undefined && invited(ids, i)).length}/${pairs.length - starts}팀</h3>
+    ${follow ? '<div class="neighbors">' + follow + '</div>' : '<p>첫 만남에서 고른 꽃다발에 따라 다른 팀이 찾아와요. 두 가지 다 해 볼 수 있어요.</p>'}
+    ${albumLink(g)}`
+}
+
+function pairPage(g: Game, pin: OrderKind, index: number) {
+  const pair = pairs[index]
+  const choices = pair.designs
+    .map((design, i) => {
+      const id = index * 2 + i
+      if (g.photos?.includes(id))
+        return btn(
+          'print:' + id,
+          photograph(id) + '<b>' + design.name + '</b><small>사진 보기 ›</small>',
+          'savedPrint full',
+        )
+      const order = commission(g, id)!
+      const missing = shortages(g, design.needs)
+      const cost = missing.reduce((s, n, i) => s + n * crops[i].cost, 0)
+      const count = missing.reduce((s, n) => s + n, 0)
+      const next = pairs.findIndex((p) => p.after === id)
+      const chosen = typeof pin === 'object' && pin.photo === id
+      const prep = ready(g, order.needs)
+        ? '바로 납품 가능'
+        : count
+          ? '더 심을 꽃 ' + count + '송이 · ' + price(cost)
+          : '밭과 작업대 확인'
+      return `<div class="box ${chosen ? 'highlight' : ''}">
+      <div class="line between"><h3>${design.name}</h3><b>${reward(order)}</b></div>
+      <div class="arrangement">${design.needs.map((n) => `<span>${flower(n.id)}${itemName(n.id)} × ${n.count}</span>`).join('')}</div>
+      <small>${prep}</small>
+      ${btn('choose:' + id, chosen ? '선택한 의뢰 보기' : '이렇게 꾸미기', 'main full')}
+      ${next >= 0 ? '<small>다음 초대 · ' + pairName(next) + ' · ' + pairs[next].title + '</small>' : ''}
+    </div>`
     })
     .join('')
+  return `${btn('open:studio', '‹ 사진첩 ' + photoTally(g), 'link')}
+    <div class="line">${faces(index)}<div><small>${pairName(index)}</small><h2>${pair.title}</h2></div></div>
+    <p>“${pair.line}”</p>
+    <small>기한은 없어요. 납품 전엔 언제든 바꿀 수 있고 두 사진을 모두 모을 수 있어요.</small>${choices}`
+}
+
+function printPage(g: Game, id: number) {
+  const shot = photos[id]
+  const next = pairs.findIndex((p) => p.after === id)
+  return `<article class="print">${photograph(id)}
+    <small>${pairName(shot.pair)} · ${pairs[shot.pair].title}</small>
+    <h2>${shot.name}</h2><p>${shot.caption}</p><small>${contents(shot.needs)}</small></article>
+    ${next < 0 ? '' : btn('pair:' + next, '다음 초대 · ' + pairs[next].title + ' ›', 'main full')}
+    <div class="row">${btn('pair:' + shot.pair, '두 사람의 의뢰', 'alt') + btn('open:studio', '사진첩 ' + photoTally(g), 'honey')}</div>`
+}
+
+function workshop(g: Game, v: View, order: Order | null) {
+  const needsList = order?.needs ?? []
+  const single = v.page === 'recipe'
+  const hasBouquets = needsList.some((n) => n.id >= crops.length)
+  const filtered = v.page === 'craft' && hasBouquets
+  const reserved = requirements(g, needsList)
+  const remaining = shortages(g, needsList).flatMap((n, id) => (n ? [itemName(id) + ' ' + n] : []))
+  const list = bouquets
+    .map((b, i) => {
+      const n = crops.length + i
+      if ((single && n !== v.focus) || (filtered && !reserved[n])) return ''
+      const open = b.stage <= g.stage
+      const left = Math.max(0, reserved[n] - g.stock[n])
+      const done = filtered && !left
+      const progress = left ? ' · ' + left + '개 더 필요' : ''
+      const info = filtered ? '주문 ' + reserved[n] + '개' : '판매 ' + price(sellPrice(g, n))
+      return `<div class="box ${open ? '' : 'locked'}"><div class="line">${flower(n)}
+        <div><h3>${b.name}${progress}</h3><small>보유 ${g.stock[n]}개 · ${info}</small></div></div>
+        ${open ? (done ? '' : needs(g, b.needs)) + btn('craft:' + n, done ? '수량 준비 완료' : '한 다발 묶기', 'main full', done || !ready(g, b.needs)) : '<p>' + stages[b.stage].name + '에서 열려요.</p>'}</div>`
+    })
+    .join('')
+  const header = order
+    ? `<div class="box highlight"><h3>${order.title}</h3>
+    <p>${
+      remaining.length
+        ? '더 심을 꽃 · ' + remaining.join(' · ')
+        : ready(g, needsList)
+          ? '모두 준비했어요. 주문을 확인하고 납품하세요.'
+          : reserved.some((n, id) => id < crops.length && g.stock[id] < n)
+            ? '필요한 꽃을 모두 심었어요. 수확을 마쳐 주세요.'
+            : '재료가 다 모였어요. 꽃다발을 묶어 주세요.'
+    }</p>
+    ${remaining.length ? helper(g, order, true) : ''}</div>`
+    : ''
   return (
-    btn('open:orders', '‹  주문 확인', 'link') +
-    '<p>재료를 누르면 해당 씨앗을 선택해요. 제작하면 재료가 그만큼 줄어요.</p>' +
+    btn('open:orders', '‹ 주문 확인', 'link') +
+    (hasBouquets ? tabs(['craft', 'all'], ['선택한 주문', '전체 꽃다발'], v.page) : '') +
+    (filtered ? header : single ? '' : '<p>전체 꽃다발 · 재료를 누르면 씨앗을 고를 수 있어요.</p>') +
     list
   )
 }
-function inventory(g: Game, page: string) {
+
+function stockWarning(v: View, order: Order) {
+  const { id, type, risk } = v.confirmStock!
+  const sell = type === 'sell'
+  const verb = sell ? '판매' : '제작'
+  return `<div class="box"><div class="line">${flower(id)}<h3>${itemName(id)} ${verb} ${sell ? price(sellPrice(v.data.game, id)) : ''}</h3></div>
+    <p>‘${order.title}’에 쓸 재고가 줄어들어요. 그래도 ${sell ? '팔까요?' : '묶을까요?'}</p>
+    <b>${contents(risk)}</b></div>
+    <div class="row">${btn('keep', '남겨 두기', 'main') + btn('spend', '그래도 ' + verb, 'alt')}</div>`
+}
+function inventory(g: Game, page: string, order: Order | null) {
+  const reserved = requirements(g, order?.needs ?? [])
   const shelf = page === 'bag',
     seeds = page === 'seeds'
   const count = [...g.harvested, ...g.crafted]
@@ -343,7 +501,7 @@ function inventory(g: Game, page: string) {
             !open
               ? `<small>${stages[it.stage].name}</small>`
               : shelf
-                ? `<small>보유 ${g.stock[id]}개</small><strong>판매 ${price(sellPrice(g, id))}</strong>`
+                ? `<small>보유 ${g.stock[id]}개</small>${reserved[id] ? `<small class="reserve">주문용 ${Math.min(g.stock[id], reserved[id])}개</small>` : ''}<strong>판매 ${price(sellPrice(g, id))}</strong>`
                 : `<small>${priceTag}</small><small>${seeds ? '보유 ' + g.stock[id] : '누적 ' + count[id]}</small>`
           }${crops[id]?.rare ? '<em>희귀</em>' : ''}`,
         'item ' +
@@ -360,8 +518,8 @@ function inventory(g: Game, page: string) {
     .join('')
   return (
     (seeds ? '' : tabs(['book', 'bag'], ['도감', '재고 판매'], page)) +
-    `<p>${shelf ? '품목을 누르면 보유한 재고를 한 개씩 판매해요.' : seeds ? '씨앗값은 밭에 심을 때마다 한 번씩 들어요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
-    (page === 'book' && g.orders === 36 ? albumLink(g) : '') +
+    `<p>${shelf ? '한 번에 한 개씩 팔아요. 선택한 주문에 쓸 재고는 팔기 전에 한 번 더 물어봐요.' : seeds ? '씨앗값은 밭에 심을 때마다 한 번씩 들어요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
+    (page === 'book' && g.orders === 36 ? studioLink(g) + albumLink(g) : '') +
     (rows
       ? '<div class="inventory">' + rows + '</div>'
       : '<div class="box">아직 팔 꽃이 없어요. 밭에서 꽃을 수확해 보세요.</div>')
@@ -448,6 +606,11 @@ function market(v: View) {
 }
 const titles: Record<string, string> = {
   orders: '작은 꽃집',
+  studio: '특별 의뢰 · 사진첩',
+  pair: '꽃다발 고르기',
+  print: '둘이 찍은 기념사진',
+  all: '꽃다발 작업대',
+  reserve: '주문용 재고 확인',
   album: '축제 후 · 이웃 엽서',
   route: '이웃 이야기',
   note: '감사 엽서',
@@ -477,6 +640,18 @@ export function panel(v: View) {
     c = v.c
   const content = () => {
     switch (v.page) {
+      case 'studio':
+      case 'pair':
+      case 'print':
+        if (g.orders !== 36) return orders(g, v)
+        if (v.page === 'pair' && pairs[v.focus] && invited(g.photos ?? [], v.focus))
+          return pairPage(g, d.pin, v.focus)
+        if (v.page === 'print' && g.photos?.includes(v.focus)) return printPage(g, v.focus)
+        return studio(g, d.pin)
+      case 'reserve': {
+        const order = current(g, c, d.pin)
+        return v.confirmStock && order ? stockWarning(v, order) : orders(g, v)
+      }
       case 'album':
       case 'route':
       case 'note':
@@ -488,12 +663,13 @@ export function panel(v: View) {
       case 'orders':
         return orders(g, v)
       case 'recipe':
+      case 'all':
       case 'craft':
-        return workshop(g, v.page, v.focus)
+        return workshop(g, v, current(g, c, d.pin))
       case 'seeds':
       case 'book':
       case 'bag':
-        return inventory(g, v.page)
+        return inventory(g, v.page, current(g, c, d.pin))
       case 'grow':
       case 'map':
         return facilities(g, v)
@@ -524,7 +700,7 @@ export function panel(v: View) {
           .map((x) => x.name)
           .join(' · ')}</p>${btn('open:seeds', '새 씨앗 보기', 'main')}</div>`
       case 'win':
-        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
+        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${studioLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
       case 'settings':
         return `<div class="box"><h3>${v.status || '이 브라우저에 자동 저장 중'}</h3><p>${here(g)} · 주문 ${g.orders}/36 · 저장 버전 1</p>
  ${c.warning ? '<p>시계가 크게 바뀌어 시간 보상을 잠시 멈췄어요. 기기의 날짜와 시간을 확인해 주세요. 재배는 계속할 수 있어요.</p>' : ''}

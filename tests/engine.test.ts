@@ -4,6 +4,7 @@ import {
   act,
   bouquets,
   crops,
+  commission,
   daily,
   dailyProgress,
   eventInfo,
@@ -20,6 +21,7 @@ import {
   upgrades,
   validGame,
 } from '../src/engine.ts'
+import { pairs, photos } from '../src/commissions.ts'
 import { neighbors } from '../src/letters.ts'
 import type { Action, Game, Need } from '../src/engine.ts'
 
@@ -471,6 +473,85 @@ test('all 24 letters and eight decorations from an empty wallet with a free dais
       harvested: total(g.harvested) - total(before.harvested) - 1,
       crafted: total(g.crafted) - total(before.crafted),
       batches: total(batches),
+    }),
+  )
+})
+
+test('only an earned arrangement unlocks its own invitation, with exact stock and unique receipts', () => {
+  const { g, campaign, gather } = run()
+  const action = { type: 'photo', id: 0 } as const
+  refused(g, action)
+  assert.equal(validGame({ ...g, photos: [] }), false)
+  campaign()
+  assert.equal(g.photos, undefined)
+  refused(g, action)
+  for (const id of [-1, NaN, 0.5, photos.length, 8, 9, 10]) {
+    assert.equal(commission(g, id), null)
+    refused(g, { ...action, id })
+  }
+  gather(commission(g, 0)!.needs)
+  const stock = g.stock.slice()
+  act(g, action, start, 1)
+  assert.ok(commission(g, 1))
+  assert.ok(commission(g, 8))
+  assert.ok(commission(g, 9))
+  assert.equal(commission(g, 10), null)
+  for (const n of photos[0].needs) {
+    const restored = g.stock.slice()
+    restored[n.id] = stock[n.id]
+    assert.equal(validGame({ ...g, stock: restored }), false)
+  }
+  gather(commission(g, 8)!.needs)
+  act(g, { ...action, id: 8 }, start, 2)
+  gather(photos[0].needs)
+  refused(JSON.parse(JSON.stringify(g)), action)
+  assert.ok(validGame(g))
+  for (const photos of [null, {}, ['0'], [24], [0.5], [-1], [8], [8, 0], [0, 0], [0, 8, 0]])
+    assert.equal(validGame({ ...g, photos }), false)
+})
+
+test('12 pairs and both choices remain free and untimed in either branch order', (t) => {
+  const { g, campaign, gather, flower, play } = run(true)
+  campaign()
+  assert.equal(new Set(pairs.map((p) => [p.left, p.right].sort().join())).size, 12)
+  assert.equal(new Set(photos.map((p) => p.caption)).size, 24)
+  assert.equal(
+    new Set(photos.map((p) => JSON.stringify([...p.needs].sort((a, b) => a.id - b.id)))).size,
+    24,
+  )
+  const before = structuredClone(g)
+  g.coins = g.gems = 0
+  flower(0)
+  play('sell', 0)
+  flower(0)
+  play('sell', 0)
+  let paid = 0
+  const route = [0, 9, 8, 5, 3, 6, 7, 4, 2, 1, ...Array.from({ length: 14 }, (_, i) => 23 - i)]
+  for (const id of route) {
+    const order = commission(g, id)!
+    assert.equal(new Set(order.needs.map((n) => n.id)).size, order.needs.length)
+    assert.ok(order.needs.some((n) => n.id >= crops.length))
+    assert.ok(order.coins > total(order.needs.map((n) => sellPrice(g, n.id) * n.count)))
+    gather(order.needs)
+    const action = { type: 'photo', id } as const
+    act(g, action, start + id * 86400000, 150 + id)
+    paid += order.coins
+    assert.equal(commission(g, id), null)
+    refused(g, action)
+    assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  }
+  assert.deepEqual(g.photos, route)
+  assert.equal(g.gems, 40)
+  assert.equal(g.orders, 36)
+  assert.equal(g.letters, undefined)
+  assert.deepEqual(g.claimed, before.claimed)
+  assert.ok(g.stock.every((n) => !n))
+  t.diagnostic(
+    JSON.stringify({
+      paid,
+      coins: g.coins,
+      harvested: total(g.harvested) - total(before.harvested) - 2,
+      crafted: total(g.crafted) - total(before.crafted),
     }),
   )
 })

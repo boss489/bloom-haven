@@ -218,6 +218,10 @@ try {
   if (includeLetters) {
     const { playLetters } = await import('./letters.mjs')
     await playLetters(page)
+    if (process.argv.includes('--commissions')) {
+      const { playCommissions } = await import('./commissions.mjs')
+      await playCommissions(page)
+    }
   }
   assert.deepEqual(errors, [])
   console.log('Festival OK', {

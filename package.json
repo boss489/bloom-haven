@@ -12,6 +12,7 @@
     "test:mobile": "node tests/mobile.mjs",
     "test:campaign": "node tests/campaign.mjs",
     "test:letters": "node tests/campaign.mjs --letters",
+    "test:commissions": "node tests/campaign.mjs --letters --commissions",
     "test:audio": "node tests/audio.mjs"
   },
   "devDependencies": {

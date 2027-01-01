@@ -1312,3 +1312,91 @@ button .postcard {
     font-size: 14px;
   }
 }
+
+.duo {
+  display: flex;
+  width: 86px;
+  flex-shrink: 0;
+  margin: auto 0;
+}
+.duo svg {
+  width: 55%;
+}
+.duo svg + svg {
+  margin-left: -10%;
+}
+.session {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  word-break: keep-all;
+  padding-top: 12px;
+  gap: 3px;
+  font-size: 14px;
+}
+.session strong {
+  width: 100%;
+  margin-top: 4px;
+}
+.arrangement {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+}
+.arrangement span {
+  flex: 1;
+  font-size: 12px;
+  text-align: center;
+  word-break: keep-all;
+  background: #ffefd4;
+  border-radius: 12px;
+  padding: 5px 2px 8px;
+}
+.arrangement .flower {
+  display: block;
+  width: 46px;
+  margin: 0 auto 3px;
+}
+.print,
+.savedPrint {
+  background: #fffef7;
+  border: 1px solid #dec599;
+  box-shadow: 0 4px #ebd9b9;
+  padding: 10px;
+  border-radius: 10px;
+}
+.print {
+  margin: 4px 0 18px;
+  padding-bottom: 15px;
+  text-align: center;
+}
+.print p {
+  color: var(--ink);
+  padding: 0 6px;
+  line-height: 1.65;
+}
+.print h2 {
+  margin: 6px 0;
+}
+.photo {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  margin-bottom: 14px;
+  border-radius: 5px;
+}
+.savedPrint {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.savedPrint .photo {
+  grid-row: span 2;
+  margin: 0;
+}
+.reserve {
+  color: var(--leaf);
+  background: #def0c7;
+  border-radius: 5px;
+  padding: 2px 4px;
+}

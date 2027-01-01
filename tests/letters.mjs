@@ -4,13 +4,11 @@ import { crops, neighborOrder, validGame } from '../src/engine.ts'
 import { neighbors } from '../src/letters.ts'
 import { plan } from '../src/planting.ts'
 
-export async function playLetters(page) {
+export function postgame(page, folder) {
   let taps = 0,
     batches = 0,
     checkpoints = 0,
-    spent = 0,
-    paid = 0
-  const sum = (xs) => xs.reduce((s, n) => s + n, 0)
+    spent = 0
   const state = async () => {
     const data = await page.evaluate(() => {
       const save = localStorage.getItem('bloom-haven.v1')
@@ -59,12 +57,12 @@ export async function playLetters(page) {
     await layout()
     await page.locator('#toast:not(.show)').waitFor({ state: 'attached' })
     await page.screenshot({
-      path: 'test-results/letters/' + name + '.png',
+      path: 'test-results/' + folder + '/' + name + '.png',
       animations: 'disabled',
       scale: 'css',
     })
   }
-  async function grow(order) {
+  async function grow(order, filtered = false) {
     while (true) {
       const { game } = await state()
       const { seeds, cost } = plan(game, order.needs)
@@ -78,7 +76,7 @@ export async function playLetters(page) {
         seeds,
       )
       assert.equal(planted.coins, game.coins - cost)
-      if (batches === 1) {
+      if (!filtered && batches === 1) {
         await reload()
         await tap(
           'open:orders',
@@ -112,16 +110,39 @@ export async function playLetters(page) {
       if (await page.locator('[data-cmd="many:0"]').isEnabled()) await tap('many:0')
       await tap('close', 'open:orders')
     }
+    if (filtered) {
+      await tap('open:craft')
+      await layout()
+      const recipes = order.needs.filter((n) => n.id >= crops.length)
+      assert.equal(await page.locator('[data-cmd^="craft:"]').count(), recipes.length)
+    }
     for (const n of order.needs) {
       if (n.id < crops.length) continue
       const have = (await state()).game.stock[n.id]
       if (have >= n.count) continue
-      await tap('recipe:' + n.id)
+      if (!filtered) await tap('recipe:' + n.id)
       for (let i = have; i < n.count; i++) await tap('craft:' + n.id)
-      await tap('open:orders')
+      if (!filtered) await tap('open:orders')
+      else assert.ok(await page.locator('[data-cmd="craft:' + n.id + '"]').isDisabled())
     }
+    if (filtered) await tap('open:orders')
   }
+  return {
+    state,
+    reload,
+    layout,
+    tap,
+    shot,
+    grow,
+    metrics: () => ({ taps, batches, checkpoints, spent }),
+  }
+}
 
+export async function playLetters(page) {
+  const { state, reload, layout, tap, shot, grow, metrics } = postgame(page, 'letters')
+  let paid = 0,
+    extraTaps = 0
+  const sum = (xs) => xs.reduce((s, n) => s + n, 0)
   const start = await state()
   assert.equal(start.game.orders, 36)
   assert.equal(start.game.letters, undefined)
@@ -147,7 +168,7 @@ export async function playLetters(page) {
       await grow(order)
       if (id === 0 && step === 0) {
         // Deliberately sell the prepared bouquet. Re-open the save, regrow and retry.
-        await tap('open:bag', 'sell:15', 'close')
+        await tap('open:bag', 'sell:15', 'spend', 'close')
         await reload()
         await tap('open:orders')
         assert.equal(await page.locator('[data-cmd="' + command + '"]').isDisabled(), true)
@@ -171,11 +192,11 @@ export async function playLetters(page) {
       await layout()
       if (id === 0 && step === 0) {
         await page.locator('.letter summary').tap()
-        taps++
+        extraTaps++
         assert.ok((await page.locator('.letter details').innerText()).includes(letter.line))
         await shot('original-request')
         await page.locator('.letter summary').tap()
-        taps++
+        extraTaps++
       }
       if (id === 0 || step === 2) await shot('note-' + id + '-' + step)
       if (step === 2) {
@@ -244,7 +265,7 @@ export async function playLetters(page) {
   await recovered.goto(page.url())
   await recovered.locator('#landscape .keepsake').waitFor()
   await recovered.locator('#work [data-cmd="open:album"]').tap()
-  taps++
+  extraTaps++
   assert.equal(await recovered.locator('.neighbor.done').count(), 8)
   const copies = await recovered.evaluate(() =>
     ['bloom-haven.v1', 'bloom-haven.v1.backup'].map((k) => JSON.parse(localStorage.getItem(k)).data),
@@ -254,10 +275,8 @@ export async function playLetters(page) {
   await recovered.close()
   const game = complete.game
   console.log('Letters OK', {
-    taps,
-    checkpoints,
-    batches,
-    spent,
+    ...metrics(),
+    taps: metrics().taps + extraTaps,
     paid,
     coins: game.coins,
     gems: game.gems,

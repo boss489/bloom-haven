@@ -145,7 +145,7 @@ function uniform(id: number) {
   }
 }
 
-export function portrait(id: number): string {
+export function portrait(id: number, framed = true): string {
   const [paper, skin, hair, shirt, tilt] = neighbors[id] ?? neighbors[0]
   const key = 'bhface' + ++drawing
   const happy = id === 0 || id === 6
@@ -163,10 +163,7 @@ export function portrait(id: number): string {
     happy
       ? path(`M${x - 3.6} 47q3.5 -6 7.2 0`, 'none', '#423039', 2.7)
       : `<ellipse cx="${x}" cy="45" rx="2.7" ry="4.2" fill="#3b2830"/>${circle(x - 0.7, 43.5, 1.05, '#fffbea')}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 80 80" stroke-linecap="round" stroke-linejoin="round">
-    <defs><clipPath id="${key}"><circle cx="40" cy="40" r="40"/></clipPath></defs>
-    <g clip-path="url(#${key})">
-    ${circle(40, 40, 40, paper)}${circle(16, 26, 18, '#fff5cb')}
+  const figure = `
     ${id === 3 ? circle(35, 14, 13, ink) + circle(36, 14, 12, hair) + path('M22 16Q29 22 47 16', 'none', '#e8ad67', 3) : ''}
     ${[0, 2, 5, 6].includes(id) ? path('M17 66Q10 62 13 42Q11 14 39 17Q70 11 66 44Q67 67 75 67Q58 78 44 67Q20 78 9 65Z', hair, ink, 2) : ''}
     ${path('M10 83Q12 60 33 58L48 58Q69 60 70 83Z', shirt, ink, 2)}
@@ -186,8 +183,13 @@ export function portrait(id: number): string {
     ${[0, 2, 5].includes(id) ? path('M36 53Q39 54 44 53Q44 60 40 59Q36 59 36 53Z', '#ed7964', ink) : path('M36 54Q40 58 44 54', 'none', id === 4 ? '#ffdeb1' : ink, 2)}
     ${id === 2 ? path('M51 51L58 49', 'none', '#65b5c7', 2.5) : ''}
     ${id === 6 ? repeat(2, (i) => circle(20 + 40 * i, 57, 6, hair) + circle(21 + 38 * i, 64, 5, hair) + flower(22 + i * 36, 67, 0.63, '#ffd868')) : ''}
-    </g>
-    </g></svg>`
+    </g>`
+  if (!framed) return figure
+  return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 80 80" stroke-linecap="round" stroke-linejoin="round">
+    <defs><clipPath id="${key}"><circle cx="40" cy="40" r="40"/></clipPath></defs>
+    <g clip-path="url(#${key})">
+    ${circle(40, 40, 40, paper)}${circle(16, 26, 18, '#fff5cb')}
+    ${figure}</g></svg>`
 }
 
 // The same fabric dyes appear in the flower shop's curtains, awning and counter.

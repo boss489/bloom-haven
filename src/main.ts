@@ -6,6 +6,7 @@ import {
   newGame,
   validGame,
   crops,
+  commission,
   eventInfo,
   neighborOrder,
   received,
@@ -13,7 +14,8 @@ import {
 } from './engine.ts'
 import { neighbors } from './letters.ts'
 import { keepsake } from './postcards.ts'
-import { plantOrder } from './planting.ts'
+import { atRisk, plantOrder } from './planting.ts'
+import { invited, pairs } from './commissions.ts'
 import { garden } from './garden.ts'
 import {
   MockBillingProvider,
@@ -45,9 +47,11 @@ function valid(x: unknown): x is Profile {
     !!d &&
     validGame(d.game) &&
     validMarket(d.market) &&
-    (typeof d.pin === 'number'
-      ? !!neighborOrder(d.game, d.pin)
-      : ['daily', 'extra', 'deliver'].includes(d.pin)) &&
+    (typeof d.pin === 'object'
+      ? !!d.pin && !!commission(d.game, d.pin.photo)
+      : typeof d.pin === 'number'
+        ? !!neighborOrder(d.game, d.pin)
+        : ['daily', 'extra', 'deliver'].includes(d.pin)) &&
     typeof d.vibrate === 'boolean' &&
     typeof d.motion === 'boolean' &&
     [0, 1, 2].includes(d.lights) &&
@@ -208,7 +212,7 @@ function resume() {
     const old = v?.page
     const page = s.clock.pending
       ? 'away'
-      : old === 'locked' || old === 'confirm' || old === 'away'
+      : old === 'locked' || old === 'confirm' || old === 'reserve' || old === 'away'
         ? ''
         : old || ''
     v = { data: s.data, c: s.clock, page, focus: v?.focus ?? 0, step: v?.step, status }
@@ -291,6 +295,7 @@ function interact(cmd: string, target: HTMLElement) {
     old = v.page
   const run = (a: Action) => act(g, a, c.now, c.day)
   let clip: Cue | undefined
+  let scroll: number | undefined
   let message = '',
     party = false,
     wet = false,
@@ -315,6 +320,29 @@ function interact(cmd: string, target: HTMLElement) {
       d.pin = arg
       v.page = 'orders'
       particles = false
+      break
+    case 'pair':
+    case 'print':
+      if (g.orders !== 36 || !Number.isInteger(id)) return
+      if (op === 'pair' ? !pairs[id] || !invited(g.photos ?? [], id) : !g.photos?.includes(id)) return
+      v.focus = id
+      v.page = op
+      dirty = particles = false
+      break
+    case 'choose':
+      if (!commission(g, id)) throw Error('사진첩에서 의뢰를 다시 골라 주세요.')
+      d.pin = { photo: id }
+      v.page = 'orders'
+      particles = false
+      break
+    case 'photo':
+      if (typeof d.pin !== 'object' || d.pin.photo !== id) throw Error('선택한 꽃다발을 확인해 주세요.')
+      message = run({ type: 'photo', id })
+      d.pin = 'deliver'
+      v.focus = id
+      v.page = 'print'
+      party = true
+      clip = 'order'
       break
     case 'route':
     case 'note':
@@ -408,9 +436,41 @@ function interact(cmd: string, target: HTMLElement) {
         } else if (g.orders % 6 === 0) v.page = 'grow'
       }
       break
-    case 'claim':
     case 'craft':
-    case 'sell':
+    case 'sell': {
+      const order = current(g, c, d.pin)
+      const risk = order && atRisk(g, order.needs, op, id)
+      if (risk?.length) {
+        v.confirmStock = {
+          type: op,
+          id,
+          risk,
+          from: old,
+          day: c.day,
+          scroll: document.querySelector('.sheet')!.scrollTop,
+        }
+        v.page = 'reserve'
+        dirty = particles = false
+        break
+      }
+      message = run({ type: op, id })
+      break
+    }
+    case 'spend':
+    case 'keep': {
+      const pending = v.confirmStock
+      if (old !== 'reserve' || !pending) return
+      if (op === 'spend' && (d.pin !== 'daily' || pending.day === c.day)) {
+        message = run({ type: pending.type, id: pending.id })
+      } else {
+        dirty = particles = false
+        if (op === 'spend') message = '오늘의 주문이 바뀌었어요. 재고를 다시 확인해 주세요.'
+      }
+      scroll = pending.scroll
+      v.page = pending.from
+      break
+    }
+    case 'claim':
       message = run({ type: op, id })
       break
     case 'start':
@@ -479,6 +539,7 @@ function interact(cmd: string, target: HTMLElement) {
     default:
       return
   }
+  if (v.page !== 'reserve') delete v.confirmStock
   if (dirty && !save()) return
   if (clip) sound.play(clip)
   if (message) toast(message)
@@ -492,6 +553,7 @@ function interact(cmd: string, target: HTMLElement) {
     )
   }
   display(true, old === v.page)
+  if (scroll !== undefined) document.querySelector('.sheet')!.scrollTop = scroll
 }
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]')
@@ -521,6 +583,10 @@ setInterval(() => {
     (p, i) => p?.ready && p.ready <= v.c.now && $('bed' + i).querySelector('.growing'),
   )
   if (prior !== v.c.day || warning !== v.c.warning || signature !== lastEvent || ripe) {
+    if (prior !== v.c.day && v.page === 'reserve' && v.data.pin === 'daily') {
+      v.page = 'orders'
+      delete v.confirmStock
+    }
     const wasActive = lastEvent.startsWith('active')
     lastEvent = signature
     if (ev.status === 'failed' && wasActive && !v.page) v.page = 'event'

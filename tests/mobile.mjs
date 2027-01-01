@@ -168,7 +168,7 @@ async function journeys() {
   assert.equal((await state()).clock.pending, 0)
   assert.equal((await state()).data.game.coins, 83)
   await page.locator('#bed3 .ripe').waitFor()
-  await cycle('plot:3', 'open:book', 'open:bag', 'sell:2', 'close')
+  await cycle('plot:3', 'open:book', 'open:bag', 'sell:2', 'spend', 'close')
   assert.equal((await state()).data.game.stock[2], 0)
   assert.equal((await state()).data.game.coins, 95)
   await cycle('open:event', 'start')

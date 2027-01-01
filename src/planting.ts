@@ -1,18 +1,43 @@
 import { crops, bouquets, act, type Game, type Need } from './engine.ts'
 
 // The same flower may be needed loose and in more than one recipe.
-export function plan(g: Game, needs: Need[]) {
-  const required = crops.map(() => 0)
+export function requirements(g: Game, needs: Need[]) {
+  const required = g.stock.map(() => 0)
   for (const { id, count } of needs) {
-    if (id < crops.length) required[id] += count
-    else {
+    required[id] += count
+    if (id >= crops.length) {
       const missing = Math.max(0, count - g.stock[id])
       for (const part of bouquets[id - crops.length].needs) required[part.id] += missing * part.count
     }
   }
+  return required
+}
+
+// Only warn about stock an unrelated action would divert from this order.
+// Making a missing bouquet converts its reserved stems into the requested item.
+export function atRisk(g: Game, needs: Need[], type: 'craft' | 'sell', id: number) {
+  const required = requirements(g, needs)
+  if (type === 'craft' && g.stock[id] < required[id]) return []
+  const used = type === 'sell' ? [{ id, count: 1 }] : bouquets[id - crops.length].needs
+  if (used.some((n) => g.stock[n.id] < n.count)) return []
+  return used.flatMap(({ id, count }) => {
+    const surplus = Math.max(0, g.stock[id] - required[id])
+    return count > surplus ? [{ id, count: count - surplus }] : []
+  })
+}
+
+export function shortages(g: Game, needs: Need[]) {
+  const required = requirements(g, needs).slice(0, crops.length)
+  for (const p of g.plots) if (p) required[p.crop]--
+  return required.map((n, id) => Math.max(0, n - g.stock[id]))
+}
+
+export function plan(g: Game, needs: Need[]) {
   const free: number[] = []
-  g.plots.forEach((p, i) => (p ? required[p.crop]-- : free.push(i)))
-  const missing = required.flatMap((n, id) => Array(Math.max(0, n - g.stock[id])).fill(id) as number[])
+  g.plots.forEach((p, i) => {
+    if (!p) free.push(i)
+  })
+  const missing = shortages(g, needs).flatMap((n, id) => Array(n).fill(id) as number[])
   const seeds = missing.slice(0, free.length)
   return {
     seeds,
