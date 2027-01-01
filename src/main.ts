@@ -17,6 +17,7 @@ import {
 } from './engine.ts'
 import { neighbors } from './letters.ts'
 import { keepsake } from './postcards.ts'
+import { nextStep } from './planner.ts'
 import { atRisk, plantOrder } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
 import { garden } from './garden.ts'
@@ -120,12 +121,21 @@ function effects(x: number, y: number, water = false, celebrate = false) {
     anim.onfinish = () => p.remove()
   }
 }
+let opener: HTMLElement | null = null
 function set(id: string, html: string) {
   const el = $(id)
   if (previousHtml.get(id) !== html) {
-    const cmd = el.contains(document.activeElement) && (document.activeElement as HTMLElement).dataset.cmd
+    const restore = opener && el.contains(opener)
+    const focused = document.activeElement as HTMLElement | null
+    const cmd = restore ? opener?.dataset.cmd : el.contains(focused) && focused?.dataset.cmd
     el.innerHTML = html
-    if (cmd) el.querySelector<HTMLElement>('[data-cmd="' + cmd + '"]')?.focus({ preventScroll: true })
+    if (cmd) {
+      const next =
+        el.querySelector<HTMLElement>('[data-cmd="' + cmd + '"]') ??
+        el.querySelector<HTMLElement>('.next, .collection')
+      if (restore) opener = next
+      else next?.focus({ preventScroll: true })
+    }
     previousHtml.set(id, html)
   }
 }
@@ -150,7 +160,6 @@ function drawPlots() {
     }
   })
 }
-let opener: HTMLElement | null = null
 function display(refreshPanel = true, keep = false) {
   const focused = document.activeElement as HTMLElement | null
   const wasOpen = !$('shade').hidden
@@ -192,6 +201,7 @@ function display(refreshPanel = true, keep = false) {
     } else {
       $('panel').replaceChildren()
       if (wasOpen) opener?.focus({ preventScroll: true })
+      opener = null
     }
   }
 }
@@ -306,7 +316,17 @@ function interact(cmd: string, target: HTMLElement) {
     return
   }
   if (!active) return
+  const priorDay = v.c.day
   sync()
+  if (
+    v.data.pin === 'daily' &&
+    priorDay !== v.c.day &&
+    (cmd === 'daily' || target.closest('.next, .assist'))
+  ) {
+    display(true, true)
+    toast('오늘의 주문이 바뀌었어요. 수량을 다시 확인해 주세요.')
+    return
+  }
   const [op, arg, index] = cmd.split(':'),
     id = Number(arg)
   const d = v.data,
@@ -482,9 +502,21 @@ function interact(cmd: string, target: HTMLElement) {
       break
     }
     case 'plot':
+    case 'tend':
     case 'many': {
       const beforeEvent = eventInfo(g, c.now).status
-      const ids = op === 'plot' ? [id] : groups(g, c)[id]
+      let ids: readonly number[]
+      if (op === 'tend') {
+        const order = current(g, c, d.pin)
+        const step = order && nextStep(g, c.now, order.needs)
+        // A bloom can open between rendering the care button and tapping it.
+        if (!step || step.kind !== arg || !step.ids) {
+          display()
+          return
+        }
+        ids = step.ids
+        v.page = ''
+      } else ids = op === 'plot' ? [id] : groups(g, c)[id]
       if (!ids?.length) throw Error('해당하는 밭이 없어요.')
       if (op === 'many' && id === 2 && g.coins < crops[g.selected].cost * ids.length)
         throw Error('코인이 부족해요.')
@@ -498,6 +530,8 @@ function interact(cmd: string, target: HTMLElement) {
         else if (before && !g.plots[i] && before.crop === 0 && d.guide === 0) d.guide = 1
         else if (before && !wet && d.guide === 4) d.guide = 5
       }
+      if (op === 'tend' && ids.length > 1)
+        message = ids.length + (wet ? '칸에 물을 줬어요' : '송이 수확 완료')
       if (op === 'many')
         message = ids.length + ['송이 수확 완료', '칸에 물을 줬어요', '칸에 심었어요'][id]
       if (eventInfo(g, c.now).status === 'won' && beforeEvent !== 'won') {
@@ -519,24 +553,26 @@ function interact(cmd: string, target: HTMLElement) {
         } else if (g.orders % 6 === 0) v.page = 'grow'
       }
       break
+    case 'wrap':
     case 'craft':
     case 'sell': {
+      const type = op === 'wrap' ? 'craft' : op
       const order = current(g, c, d.pin)
-      const risk = order && atRisk(g, order.needs, op, id)
+      const risk = order && atRisk(g, order.needs, type, id)
       if (risk?.length) {
         v.confirmStock = {
-          type: op,
+          type,
           id,
           risk,
           from: old,
           day: c.day,
-          scroll: document.querySelector('.sheet')!.scrollTop,
+          scroll: document.querySelector('.sheet')?.scrollTop ?? 0,
         }
         v.page = 'reserve'
         dirty = particles = false
         break
       }
-      message = run({ type: op, id })
+      message = run({ type, id })
       break
     }
     case 'spend':
@@ -636,7 +672,7 @@ function interact(cmd: string, target: HTMLElement) {
     )
   }
   display(true, old === v.page)
-  if (scroll !== undefined) document.querySelector('.sheet')!.scrollTop = scroll
+  if (v.page && scroll !== undefined) document.querySelector('.sheet')!.scrollTop = scroll
 }
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]')
@@ -689,7 +725,7 @@ setInterval(() => {
     display(
       v.page === 'event' ||
         (v.page === 'offline' && wasActive && ev.status !== 'active') ||
-        (v.page === 'batch' && ripe) ||
+        ((v.page === 'batch' || v.page === 'orders') && ripe) ||
         prior !== v.c.day ||
         warning !== v.c.warning,
       true,

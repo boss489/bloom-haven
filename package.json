@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:mobile": "node tests/mobile.mjs",
+    "test:planner": "node tests/planner.mjs",
     "test:campaign": "node tests/campaign.mjs",
     "test:letters": "node tests/campaign.mjs --letters",
     "test:commissions": "node tests/campaign.mjs --letters --commissions",

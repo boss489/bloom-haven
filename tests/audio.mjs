@@ -82,7 +82,9 @@ async function mobile() {
   await page.addInitScript(observe)
   await page.goto(url)
   await page.locator('#bed0').waitFor()
-  const button = (cmd) => page.locator('button[data-cmd="' + cmd + '"]:visible').first()
+  // The same action can be offered on the garden card and in the open sheet.
+  const button = (cmd) =>
+    page.locator(':is(#panel, #home:not([inert])) button[data-cmd="' + cmd + '"]:visible').first()
   const tap = async (...cmds) => {
     for (const cmd of cmds) {
       await button(cmd).tap()

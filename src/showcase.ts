@@ -24,7 +24,7 @@ const stallColors = [
   '#6059ac',
 ]
 const toGallery = 'open:gallery'
-const shownCount = (g: Game) => (g.exhibits ?? []).filter((entry) => entry.shown).length
+export const shownCount = (g: Game) => (g.exhibits ?? []).filter((entry) => entry.shown).length
 export function exhibitionLink(g: Game, compact = false) {
   if (g.orders !== 36) return ''
   return btn(

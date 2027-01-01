@@ -150,6 +150,28 @@ export const soil = svg(
 )
 
 const shapes: Record<string, string> = {
+  mail: `<path d="M3 16L20 3L37 16V34H3Z" fill="#da8960"/>
+    <rect x="8" y="6" width="24" height="24" rx="3" fill="#fff9df"/>
+    <path d="M13 12H27M13 17H21" stroke="#dc9f74"/>
+    <path d="M3 16L20 26L37 16V34H3Z" fill="#ffc765"/>
+    <path d="M3 34L20 22L37 34Z" fill="#ffdf91"/>
+    <g transform="translate(20 24) scale(.35)" stroke="none">${blossom(4)}</g>`,
+  camera: `<rect x="6" y="6" width="8" height="9" rx="2" fill="#ef8c62"/>
+    <path d="M15 12L18 5H28L31 12" fill="#9bd7bc"/>
+    <rect x="2" y="11" width="36" height="23" rx="5" fill="#65b8ab"/>
+    <path d="M3 17H37" stroke="#f6db99" stroke-width="4"/>
+    <circle cx="21" cy="22" r="10" fill="#ffe4a8"/><circle cx="21" cy="22" r="6" fill="#4c6687"/>
+    <circle cx="19" cy="20" r="2.5" stroke="none" fill="#fff"/>`,
+  medal: `<path d="M13 17L5 36L13 33L17 38L22 21L25 38L30 32L36 35L28 16Z" fill="#ee7663"/>
+    <circle cx="20" cy="15" r="13" fill="#ffcb51"/><circle cx="20" cy="15" r="10" fill="#efa039" stroke="#ffefa5"/>
+    <g transform="translate(20 15) scale(.41)" stroke="none">${blossom(0)}</g>`,
+  basket: `<path d="M9 24Q8-12 31 16V24" stroke-width="4" fill="none"/>
+    <g stroke="none"><g transform="translate(10 14) scale(.42)">${blossom(4)}</g>
+    <g transform="translate(29 14) scale(.41)">${blossom(2)}</g>
+    <g transform="translate(20 13) scale(.5)">${blossom(0)}</g></g>
+    <path d="M4 20H36L32 35H8Z" fill="#df9047"/>
+    <path d="M12 24L14 31M20 24V31M28 24L26 31" stroke="#ffdc8a"/>
+    <rect x="2" y="18" width="36" height="6" rx="3" fill="#ffd781"/>`,
   coin: '<circle cx="20" cy="21" r="17" fill="#ef9629" stroke="#b96a27"/><circle cx="20" cy="18.5" r="16" fill="#ffd450" stroke="#ffed8b"/><circle cx="20" cy="19" r="12" fill="#ffb42a" stroke="#ed922a"/><path fill="#fff189" stroke="none" d="M20 7L23 16L31 19L23 22L20 31L17 22L9 19L17 16Z"/>',
   gem: '<path fill="#b886e8" stroke="#814cb9" d="M3 15L11 6H29L37 15L20 35Z"/><path fill="#e2b1ff" stroke="none" d="M4 15L11 7H28L36 15Z"/><path fill="#fce9ff" stroke="none" d="M12 15L20 7L26 15Z"/><path fill="#a259d4" stroke="none" d="M27 15H36L20 34Z"/><path fill="#f2daff" stroke="none" d="M4 15H12L20 34Z"/>',
   drop: '<path fill="#55c9fa" stroke="#fff" stroke-width="3" d="M20 2C13 12 6 17 6 24C6 42 34 42 34 24C34 17 27 12 20 2Z"/><path d="M16 17Q10 23 15 28" fill="none" stroke="#dcffff" stroke-width="4"/>',
