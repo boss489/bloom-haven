@@ -23,6 +23,7 @@ import {
 } from '../src/engine.ts'
 import { emptyDraft, record, type Draft } from '../src/exhibition.ts'
 import { pairs, photos } from '../src/commissions.ts'
+import { basketQuote, ownsWindmill } from '../src/exchange.ts'
 import { neighbors } from '../src/letters.ts'
 import type { Action, Game, Need } from '../src/engine.ts'
 
@@ -595,6 +596,52 @@ test('all 24 letters and eight decorations from an empty wallet with a free dais
       batches: total(batches),
     }),
   )
+})
+
+test('six distinct baskets unlock one shelf windmill without displacing a previous gift', () => {
+  const { g, campaign, gather, now, day } = run()
+  campaign()
+  for (let step = 0; step < 3; step++) {
+    gather(neighborOrder(g, 0)!.needs)
+    act(g, { type: 'post', id: 0, step }, now(), day())
+  }
+  act(g, { type: 'display', id: 0 }, now(), day())
+  const place = { type: 'display', id: 'windmill' } as const
+  const baskets = [
+    [0, 0, 1, 1], [3, 3, 0, 0, 1], [5, 5, 6, 0, 0],
+    [8, 8, 0, 0, 1, 2], [10, 10, 11, 0, 0, 1], [13, 13, 0, 0, 1, 2, 3],
+  ]
+  for (const id of [5, 1, 0, 4, 2, 3]) {
+    refused(g, place)
+    assert.equal(validGame({ ...g, keepsake: 'windmill' }), false)
+    const flowers = baskets[id]
+    const quote = basketQuote(g, id, flowers)!
+    gather(quote.needs)
+    const coins = g.coins
+    const delivery = { type: 'exchange', id, flowers } as const
+    act(g, delivery, now(), day())
+    assert.equal(g.coins, coins + quote.coins)
+    assert.equal(g.keepsake, 0)
+    refused(g, delivery)
+  }
+  // A legacy save contains only the completed baskets. No grant flag is needed.
+  const before = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(before) && ownsWindmill(before))
+  const duplicate = structuredClone(g)
+  duplicate.exchanges![5] = duplicate.exchanges![0]
+  assert.equal(ownsWindmill(duplicate), false)
+  refused(duplicate, place)
+  act(g, place, now(), day())
+  act(g, place, now(), day())
+  assert.deepEqual(g, { ...before, keepsake: 'windmill' })
+  const loaded = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(loaded))
+  act(loaded, { type: 'display', id: null }, now(), day())
+  assert.ok(ownsWindmill(loaded))
+  act(loaded, place, now(), day())
+  assert.deepEqual(loaded, g)
+  act(loaded, { type: 'display', id: 0 }, now(), day())
+  assert.deepEqual(loaded, before)
 })
 
 test('only an earned arrangement unlocks its own invitation, with exact stock and unique receipts', () => {

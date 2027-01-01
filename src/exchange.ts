@@ -14,6 +14,10 @@ export const exchanges = [
 export type ExchangeRecord = { id: number; flowers: number[] }
 export type ExchangeAction = { type: 'exchange'; id: number; flowers: number[] }
 export const exchangeDone = (g: Game, id: number) => g.exchanges?.find(x => x.id === id)
+export const windmillName = '유리꽃 풍차'
+// The six unique deliveries are the receipt, including on pre-reward saves.
+export const ownsWindmill = (g: Game) =>
+  g.exchanges?.length === exchanges.length && exchangeSpent(g) !== null
 const validId = (id: number, g: Game) => Number.isInteger(id) && id >= 0 && id < exchanges.length && id <= g.stage
 const counts = (flowers: number[]) => {
   const result = new Map<number, number>()
@@ -55,7 +59,7 @@ export function doExchange(g: Game, a: ExchangeAction) {
   g.exchanges ??= []
   g.exchanges.push({ id: a.id, flowers: [...a.flowers] })
   g.coins += quote.coins
-  return '마을 장터 배지 획득 · 코인 +' + quote.coins
+  return (ownsWindmill(g) ? '배지 완성! ' + windmillName + ' 획득' : '마을 장터 배지 획득') + ' · 코인 +' + quote.coins
 }
 
 // Existing saves omit this field. Validate the actual delivered combination,

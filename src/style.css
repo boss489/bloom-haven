@@ -1750,7 +1750,7 @@ button .postcard {
 .exchangeCard .basketMedal { width:60px; height:60px; }
 .exchangeCard.locked .basketMedal { filter:grayscale(1); opacity:.45; }
 .exchangeCard h3 { font-size:.94rem; margin:0; }
-.exchangeCard small { line-height:1.3; }
+.exchangeCard small { line-height:1.3; word-break:keep-all; }
 .exchangeCard button { min-height:44px; }
 .basketMedal { width:66px; height:66px; flex:none; }
 .basketSlots { display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); gap:4px; margin:8px 0; }

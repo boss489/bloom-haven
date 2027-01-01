@@ -2,11 +2,12 @@ import { neighbors } from './letters.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { design, takeFairPhoto, validExhibits, type DesignAction, type Exhibit } from './exhibition.ts'
 import { study, validResearch, type Cross, type Research } from './research.ts'
-import { doExchange, exchangeSpent, type ExchangeAction, type ExchangeRecord } from './exchange.ts'
+import { doExchange, exchangeSpent, ownsWindmill, windmillName, type ExchangeAction, type ExchangeRecord } from './exchange.ts'
 import { doJournal, validJournal, type JournalAction, type JournalState } from './journal.ts'
 
 export type Need = { id: number; count: number }
 type Card = { id: number; step: number }
+type Decoration = number | 'windmill'
 export type Order = {
   customer: string
   title: string
@@ -30,7 +31,7 @@ export type Game = {
   orders: number
   // Absent on earlier v1 saves and until the first post-festival delivery.
   letters?: number[]
-  keepsake?: number
+  keepsake?: Decoration
   framed?: Card
   potted?: number
   photos?: number[]
@@ -58,7 +59,7 @@ export type Action =
   | { type: 'study' | 'cross'; cross: Cross }
   | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
-  | { type: 'display'; id: number | null }
+  | { type: 'display'; id: Decoration | null }
   | { type: 'pot'; id: number | null }
   | { type: 'frame'; card: Card | null }
   | { type: 'plot' | 'select' | 'craft' | 'sell' | 'claim'; id: number }
@@ -298,6 +299,10 @@ export function story(g: Game): Order | null {
 export const received = (g: Game, id: number) => g.letters?.[id] ?? 0
 export const ownsGift = (g: Game, id: number) =>
   integer(id, neighbors.length - 1) && received(g, id) === neighbors[id].letters.length
+const ownsDecoration = (g: Game, id: Decoration) =>
+  id === 'windmill' ? ownsWindmill(g) : ownsGift(g, id)
+export const decorationName = (id: Decoration) =>
+  id === 'windmill' ? windmillName : neighbors[id].gift
 export const discovered = (g: Game, id: number) =>
   !!g.research?.album.some((x) => x.id === id)
 const ownsCard = (g: Game, card: Card) =>
@@ -653,9 +658,10 @@ export function act(g: Game, a: Action, now: number, day: number): string {
         delete g.keepsake
         return '정원 장식을 보관했어요.'
       }
-      if (!ownsGift(g, a.id)) throw Error('이웃의 주문을 모두 마치면 받을 수 있어요.')
+      if (!ownsDecoration(g, a.id))
+        throw Error(a.id === 'windmill' ? '마을 장터 배지 여섯 개를 모아 주세요.' : '이웃의 주문을 모두 마치면 받을 수 있어요.')
       g.keepsake = a.id
-      return '정원에 놓았어요 · ' + neighbors[a.id].gift
+      return '정원에 놓았어요 · ' + decorationName(a.id)
     case 'deliver':
     case 'daily':
     case 'extra': {
@@ -790,7 +796,7 @@ export function validGame(value: unknown): value is Game {
       }
     }
   }
-  if (g.keepsake !== undefined && !ownsGift(g, g.keepsake)) return false
+  if (g.keepsake !== undefined && !ownsDecoration(g, g.keepsake)) return false
   if (g.framed !== undefined && !ownsCard(g, g.framed)) return false
   if (g.research !== undefined && (g.stage < 1 || !validResearch(g.research))) return false
   if (g.potted !== undefined && !discovered(g, g.potted)) return false

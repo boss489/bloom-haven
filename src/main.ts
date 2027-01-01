@@ -572,7 +572,9 @@ function interact(cmd: string, target: HTMLElement) {
     case 'display':
       message = op === 'frame'
         ? run({ type: 'frame', card: arg === 'off' ? null : { id, step: Number(index) } })
-        : run({ type: op, id: arg === 'off' ? null : id })
+        : op === 'display' && arg === 'windmill'
+          ? run({ type: 'display', id: 'windmill' })
+          : run({ type: op, id: arg === 'off' ? null : id })
       if (old === 'pots' || old === 'frames' || old === 'gifts') {
         message = ''
         particles = false
@@ -739,6 +741,7 @@ function interact(cmd: string, target: HTMLElement) {
         const quote = basketQuote(g, draft.id, draft.flowers, order ? requirements(g, order.needs) : [])
         if (!quote?.ready) throw Error('교환 조건과 주문용 재고를 다시 확인해 주세요.')
         message = run({ type: 'exchange', id: draft.id, flowers: draft.flowers })
+        scroll = 0
         party = true
         clip = 'order'
         break
