@@ -20,7 +20,7 @@ import {
 import { neighbors } from './letters.ts'
 import { onShelf, shelfArt, shelfNeighbor } from './shelf.ts'
 import { nextStep } from './planner.ts'
-import { atRisk, plantOrder, seedBudget } from './planting.ts'
+import { atRisk, plantOrder, batchQuote, seedBudget } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
 import { flower } from './art.ts'
 import { garden } from './garden.ts'
@@ -35,7 +35,7 @@ import {
   products,
 } from './market.ts'
 import { Vault, advance } from './vault.ts'
-import { current, home, plot, plotState, panel, groups, type Profile, type View } from './views.ts'
+import { current, home, plot, plotState, panel, groups, forecastMarkup, type Profile, type View } from './views.ts'
 
 const $ = (id: string) => document.getElementById(id)!
 const previousHtml = new Map<string, string>()
@@ -390,13 +390,25 @@ function interact(cmd: string, target: HTMLElement) {
   switch (op) {
     case 'open':
       if (arg === 'frames') v.focus = g.framed?.id ?? 0
+      if (arg === 'batch' && old !== 'batch') delete v.batchCount
+      v.seedFromBatch = arg === 'seeds' && old === 'batch'
       v.page = arg
       dirty = particles = false
       break
     case 'close':
-      v.page = ''
+      v.page = old === 'seeds' && v.seedFromBatch ? 'batch' : ''
+      v.seedFromBatch = false
       dirty = particles = false
       break
+    case 'batchCount': {
+      if (old !== 'batch') return
+      const quote = batchQuote(g, v.batchCount)
+      if (arg === 'max') delete v.batchCount
+      else if (id === 1 || id === -1) v.batchCount = quote.ids.length + id
+      else return
+      dirty = particles = false
+      break
+    }
     case 'trial':
     case 'specimen':
       if (!g.stage || !canStudy(g.research?.album ?? [], id)) return
@@ -587,7 +599,9 @@ function interact(cmd: string, target: HTMLElement) {
       break
     case 'select':
       message = run({ type: 'select', id })
-      v.page = ''
+      v.page = old === 'seeds' && v.seedFromBatch ? 'batch' : ''
+      if (v.page === 'batch') delete v.batchCount
+      v.seedFromBatch = false
       particles = false
       break
     case 'plan': {
@@ -617,7 +631,7 @@ function interact(cmd: string, target: HTMLElement) {
         ids = step.ids
         v.page = ''
       } else if (op === 'plot') ids = [id]
-      else if (op === 'many' && batch === 2) ids = seedBudget(g).ids
+      else if (op === 'many' && batch === 2) ids = batchQuote(g, v.batchCount).ids
       else ids = groups(g, c)[batch]
       if (!ids?.length) {
         if (op === 'many' && batch === 2 && seedBudget(g).empty)
@@ -841,5 +855,14 @@ setInterval(() => {
       true,
     )
   } else drawPlots()
+  // Update only forecast content; never detach the quantity controls on a timer tick.
+  const forecast = v.page === 'batch' && document.getElementById('harvestForecast')
+  if (forecast) {
+    const html = forecastMarkup(v.data.game, v.c.now)
+    if (forecast.dataset.rendered !== html) {
+      forecast.innerHTML = html
+      forecast.dataset.rendered = html
+    }
+  }
 }, 200)
 wake()

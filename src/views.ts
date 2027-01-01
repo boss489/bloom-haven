@@ -1,7 +1,7 @@
 import { btn } from './button.ts'
 import { labLink, labPage } from './lab.ts'
 import { onShelf, shelfEntry, shelfPage } from './shelf.ts'
-import { beds, nextStep, ingredients } from './planner.ts'
+import { beds, nextStep, ingredients, harvestSchedule } from './planner.ts'
 import { journals, journalEarned, journalProgress, journalRegion, journalReward } from './journal.ts'
 import { briefs, record, varieties } from './exhibition.ts'
 import { exhibitionLink, exhibitionPage, shownCount } from './showcase.ts'
@@ -31,7 +31,7 @@ import {
   type Game,
   type Order,
 } from './engine.ts'
-import { plan, requirements, seedBudget, shortages } from './planting.ts'
+import { batchQuote, plan, requirements, seedBudget, shortages } from './planting.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { photograph } from './photoArt.ts'
 import { flower, icon, cropArt, soil, wetSoil, ripeSoil } from './art.ts'
@@ -59,6 +59,8 @@ export type View = {
   status: string
   page: string
   focus: number
+  batchCount?: number
+  seedFromBatch?: boolean
   step?: number
   slot?: number
   labTip?: 'miss' | 'clue'
@@ -119,6 +121,17 @@ export function plotState(g: Game, now: number, i: number) {
   const duration = growSeconds(g, crop) * 1000
   const phase = left > (duration * 2) / 3 ? 'sprout' : left > duration / 3 ? 'bud' : 'opening'
   return { crop, phase, seconds: Math.ceil(left / 1000) } as const
+}
+
+export function forecastMarkup(g: Game, now: number) {
+  const schedule = harvestSchedule(g, now)
+  return schedule.length ? schedule.map(row => {
+    const growing = row.growing
+      ? row.growing + '송이 · ' + row.next + (row.last !== row.next ? '–' + row.last : '') + '초 후'
+      : ''
+    const detail = [row.ripe ? '수확 ' + row.ripe : '', growing, row.dry ? '물 필요 ' + row.dry : ''].filter(Boolean).join(' · ')
+    return `<div class="forecastRow">${flower(row.crop)}<b>${itemName(row.crop)}</b><span>${detail}</span></div>`
+  }).join('') : '<p>빈 밭에 씨앗을 심으면 수확 일정이 표시돼요.</p>'
 }
 
 export function plot(i: number, { crop, phase, seconds }: ReturnType<typeof plotState>) {
@@ -921,15 +934,18 @@ export function panel(v: View) {
         return `<div class="box center"><h3>${v.focus < 0 ? '보상 광고' : products[v.focus].name}</h3><p>${v.focus < 0 ? price(adValue) : reward(products[v.focus])}</p><p>실제 요금이 청구되지 않아요.</p>${btn('success', '성공', 'main full') + btn('cancel', '취소', 'alt') + btn('failure', '실패', 'alt')}</div>`
       case 'batch': {
         const [ripe, dry] = groups(g, c)
-        const budget = seedBudget(g)
+        const budget = batchQuote(g, v.batchCount)
         const count = budget.ids.length
         const hint = budget.empty && count < budget.empty
-          ? (count ? '코인으로 심을 수 있는 만큼만 심어요. ' + (budget.empty - count) + '칸은 비워 둬요.' : '코인이 부족해요. 데이지는 무료로 심을 수 있어요.')
+          ? (count ? (budget.empty - count) + '칸은 비워 둬요. 현재 코인으로 최대 ' + budget.max + '칸 가능.' : '코인이 부족해요. 데이지는 무료로 심을 수 있어요.')
           : ''
         return `<p>원하는 동작을 골라요. 자라는 꽃은 밭에서 하나씩 눌러 더 빨리 키울 수 있어요.</p>
    ${btn('many:0', '활짝 핀 꽃 수확 · ' + ripe.length + '송이', 'main full', !ripe.length)}
    ${btn('many:1', '물 주기 · ' + dry.length + '칸', 'main full', !dry.length)}
-   ${btn('many:2', itemName(g.selected) + ' 심기 · ' + count + '/' + budget.empty + '칸 ' + price(budget.cost), 'honey full', !count)}${hint ? '<p class="budgetNote">' + hint + '</p>' : ''}${btn('open:seeds', '씨앗 바꾸기', 'link')}${helper(g, current(g, c, d.pin))}`
+   <div class="box batchPlanner"><div class="line between">${flower(g.selected)}<div><b>${itemName(g.selected)}</b><small>물을 준 뒤 ${growSeconds(g, g.selected)}초</small></div>${btn('open:seeds', '씨앗 변경', 'alt')}</div>
+   <div class="batchQuantity">${btn('batchCount:-1', '−', 'alt', count <= 1, '심을 수량 줄이기')}<strong aria-live="polite">${count}칸</strong>${btn('batchCount:1', '+', 'alt', !count || count >= budget.max, '심을 수량 늘리기')}${btn('batchCount:max', '최대', 'alt', !count || count >= budget.max, '가능한 최대 수량')}</div>
+   ${btn('many:2', itemName(g.selected) + ' 심기 · ' + count + '/' + budget.empty + '칸 ' + price(budget.cost), 'honey full', !count)}${hint ? '<p class="budgetNote">' + hint + '</p>' : ''}</div>
+   <div class="box batchForecast"><h3>수확 예정</h3><p>실제 밭의 수확 시각이에요. 물 주기 전에는 시간이 시작하지 않아요.</p><div id="harvestForecast">${forecastMarkup(g, c.now)}</div></div>${helper(g, current(g, c, d.pin))}`
       }
       case 'unlock':
         return `<div class="center"><h2>${here(g)}에 도착했어요!</h2><p>${stages[g.stage].description}</p><div class="line mini">${crops.map((x, i) => (x.stage === g.stage ? flower(i) : '')).join('')}</div><p>${crops
@@ -961,7 +977,7 @@ export function panel(v: View) {
       case 'away':
         return `<div class="box center">${flower(16)}<p>자리를 비운 동안 꽃집에 모인 팁이에요.</p>${btn('collect', price(c.pending) + ' 받기', 'main', !c.pending)}</div>`
       default:
-        return `<div class="box"><h3>오늘의 꽃밭</h3><p>밭 아래 물 주기와 수확 버튼으로 정원 전체를 한 번에 관리할 수 있어요. 손님을 누르면 주문에 더 필요한 꽃이 보여요. 오른쪽 버튼으로 그 주문에 쓸 꽃만 가꿀 수 있어요.</p><h3>1 · 씨앗부터 수확까지</h3><p>씨앗을 고르고 빈 밭의 +를 누르세요. 물방울을 눌러 물을 주면 자라요. 자라는 꽃을 여러 번 누르면 성장 시간이 줄고, 반짝이는 꽃을 누르면 수확해요.</p><p>데이지는 항상 무료예요. 코인이 부족하면 도감의 재고 판매를 이용해 보세요.</p>
+        return `<div class="box"><h3>오늘의 꽃밭</h3><p>밭 아래 물 주기와 수확 버튼으로 정원 전체를 한 번에 관리할 수 있어요. 손님을 누르면 주문에 더 필요한 꽃이 보여요. 오른쪽 버튼으로 그 주문에 쓸 꽃만 가꿀 수 있어요.</p><h3>1 · 씨앗부터 수확까지</h3><p>씨앗을 고르고 빈 밭의 +를 누르세요. 물방울을 눌러 물을 주면 자라요. 자라는 꽃을 여러 번 누르면 성장 시간이 줄고, 반짝이는 꽃을 누르면 수확해요. 한꺼번에 가꾸기에서 심을 수량을 정해 밭을 남기고 수확 예정 시간을 확인해요.</p><p>데이지는 항상 무료예요. 코인이 부족하면 도감의 재고 판매를 이용해 보세요.</p>
  <h3>2 · 이웃에게 꽃 배달하기</h3><p>손님의 주문에서 보유량과 필요한 수량을 확인하세요. 꽃다발은 작업대에서 묶어야 해요. 주문 종류를 고르면 농장에도 표시돼요. 꽃집을 확장하면 재고와 밭의 꽃을 빼고 필요한 만큼만 심을 수 있어요.</p>
  <h3>3 · 여섯 마을에 꽃길 놓기</h3><p>지역마다 주문 6건을 마치고 시설을 키우면 다음 지역이 열려요. 마지막 주문을 마치면 꽃 축제가 열려요!</p></div>${btn('close', '알겠어요', 'main full')}`
     }

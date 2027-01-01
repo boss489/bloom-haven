@@ -54,6 +54,16 @@ export function seedBudget(g: Game, crop = g.selected) {
   const ids = empty.slice(0, Math.min(empty.length, affordable))
   return { ids, empty: empty.length, cost: ids.length * unit }
 }
+// A batch can deliberately leave beds empty for other flowers. The same quote
+// drives the UI and the real action, so a stale request can never overspend.
+export function batchQuote(g: Game, requested?: number) {
+  const budget = seedBudget(g)
+  const max = budget.ids.length
+  const count = !max ? 0 : requested === undefined || !Number.isSafeInteger(requested)
+    ? max : Math.min(max, Math.max(1, requested))
+  const ids = budget.ids.slice(0, count)
+  return { ids, max, empty: budget.empty, cost: ids.length * crops[g.selected].cost }
+}
 export function plantOrder(g: Game, needs: Need[], now: number, day: number) {
   if (!g.shop) throw Error('꽃집을 1단계로 확장하면 주문에 맞춰 심을 수 있어요.')
   const { seeds, free, cost } = plan(g, needs)

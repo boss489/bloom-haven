@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { atRisk, plan, plantOrder, requirements, seedBudget, shortages } from '../src/planting.ts'
+import { atRisk, batchQuote, plan, plantOrder, requirements, seedBudget, shortages } from '../src/planting.ts'
 import { act, crops, newGame, validGame } from '../src/engine.ts'
 
 test('overlapping recipes share stems, including flowers still growing and finished bouquets', () => {
@@ -127,4 +127,29 @@ test('partial budget skips existing plants and recalculates after a spend', () =
   assert.deepEqual(seedBudget(g, 0), { ids: [5], empty: 1, cost: 0 })
   assert.equal(g.selected, 1)
   assert.ok(validGame(g))
+})
+
+
+test('batch quantity can reserve empty beds for a second crop and clamps to live funds', () => {
+  const g = newGame()
+  g.plots.fill(null)
+  g.selected = 2
+  g.coins = 9
+  assert.deepEqual(batchQuote(g), { ids: [0, 1, 2], max: 3, empty: 6, cost: 9 })
+  assert.deepEqual(batchQuote(g, 1), { ids: [0], max: 3, empty: 6, cost: 3 })
+  assert.deepEqual(batchQuote(g, 8), batchQuote(g))
+  assert.deepEqual(batchQuote(g, Number.NaN), batchQuote(g))
+  const quote = batchQuote(g, 1)
+  for (const id of quote.ids) act(g, { type: 'plot', id }, 100, 1)
+  act(g, { type: 'select', id: 1 }, 100, 1)
+  assert.deepEqual(batchQuote(g, 2), { ids: [1, 2], max: 3, empty: 5, cost: 4 })
+  for (const id of batchQuote(g, 2).ids) act(g, { type: 'plot', id }, 100, 1)
+  assert.deepEqual(g.plots.map(p => p?.crop ?? null), [2, 1, 1, null, null, null])
+  assert.equal(g.coins, 2)
+  g.selected = 2
+  assert.deepEqual(batchQuote(g, 20), { ids: [], max: 0, empty: 3, cost: 0 })
+  g.selected = 0
+  g.coins = 0
+  assert.deepEqual(batchQuote(g, 0), { ids: [3], max: 3, empty: 3, cost: 0 })
+  assert.deepEqual(batchQuote(g), { ids: [3, 4, 5], max: 3, empty: 3, cost: 0 })
 })

@@ -13,7 +13,7 @@ import {
 } from '../src/engine.ts'
 import { photos } from '../src/commissions.ts'
 import { neighbors } from '../src/letters.ts'
-import { beds, ingredients, nextStep } from '../src/planner.ts'
+import { beds, harvestSchedule, ingredients, nextStep } from '../src/planner.ts'
 import { atRisk, plantOrder } from '../src/planting.ts'
 
 test('the garden counts all beds but the first shortcut takes only the requested daisy', () => {
@@ -158,4 +158,26 @@ test('all story orders, postcards, commissions and daily and repeat orders reach
     repeat.extras = i
     prepare(repeat, extra(repeat).needs)
   }
+})
+
+
+test('harvest schedule uses actual deadlines, groups mixed crops and separates unwatered stock', () => {
+  const g = newGame()
+  g.plots = [
+    { crop: 2, ready: 7000 }, { crop: 0, ready: 1 },
+    { crop: 2, ready: 5001 }, { crop: 1, ready: 0 },
+    { crop: 2, ready: 0 }, { crop: 0, ready: 2500 },
+  ]
+  const before = structuredClone(g)
+  assert.deepEqual(harvestSchedule(g, 2000), [
+    { crop: 0, dry: 0, ripe: 1, growing: 1, next: 1, last: 1 },
+    { crop: 2, dry: 1, ripe: 0, growing: 2, next: 4, last: 5 },
+    { crop: 1, dry: 1, ripe: 0, growing: 0, next: null, last: null },
+  ])
+  assert.deepEqual(g, before)
+  assert.deepEqual(harvestSchedule(g, 7000).map(n => [n.crop, n.ripe, n.dry, n.next]), [
+    [0, 2, 0, null], [2, 2, 1, null], [1, 0, 1, null],
+  ])
+  g.plots.fill(null)
+  assert.deepEqual(harvestSchedule(g, 7000), [])
 })

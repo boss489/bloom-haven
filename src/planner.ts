@@ -14,6 +14,30 @@ export function beds(g: Game, now: number) {
   return { ripe, dry, empty, growing }
 }
 
+// Actual deadlines, not seed estimates. Earlier beds appear first; dry
+// seedlings have no harvest deadline until the player waters them.
+export function harvestSchedule(g: Game, now: number) {
+  const byCrop = new Map<number, {
+    crop: number; dry: number; ripe: number; growing: number; next: number | null; last: number | null
+  }>()
+  for (const p of g.plots) {
+    if (!p) continue
+    const line = byCrop.get(p.crop) ?? { crop: p.crop, dry: 0, ripe: 0, growing: 0, next: null, last: null }
+    if (!p.ready) line.dry++
+    else if (p.ready <= now) line.ripe++
+    else {
+      const seconds = Math.ceil((p.ready - now) / 1000)
+      line.growing++
+      line.next = Math.min(line.next ?? seconds, seconds)
+      line.last = Math.max(line.last ?? seconds, seconds)
+    }
+    byCrop.set(p.crop, line)
+  }
+  const due = (line: { ripe: number; next: number | null }) =>
+    line.ripe ? 0 : line.next ?? Number.MAX_SAFE_INTEGER
+  return [...byCrop.values()].sort((a, b) => due(a) - due(b) || a.crop - b.crop)
+}
+
 export function ingredients(g: Game, needs: Need[]) {
   const required = requirements(g, needs)
   const missing = shortages(g, needs)
