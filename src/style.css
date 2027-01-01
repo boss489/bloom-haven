@@ -1200,15 +1200,6 @@ body.still *:after {
   }
 }
 
-/* The left lawn stays clear of the door, the butterfly lights and the beds. */
-#landscape > .keepsake {
-  position: absolute;
-  left: 4%;
-  bottom: 54%;
-  width: 21%;
-  max-height: 17%;
-  filter: drop-shadow(0 2px 1px #61443244);
-}
 .offlineLink {
   display: flex;
   flex-direction: column;
@@ -1455,6 +1446,9 @@ button .postcard {
 }
 .letter .face {
   width: 40px;
+}
+.letter .alt {
+  margin-right: auto;
 }
 @media (max-width: 350px) {
   .neighbor small {

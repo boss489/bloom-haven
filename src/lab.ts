@@ -101,5 +101,7 @@ export function labPage(g: Game, page: string, id: number, tip?: string) {
     <div><small>교배 기록 · ${number(id)}</small><h2>${v.name}</h2><p>${v.note}</p>
     <div class="labParents">${sampleArt(saved.root)}${sampleName(saved.root)} × ${sampleArt(saved.pollen)}${sampleName(saved.pollen)}</div>
     <small>꽃가루 ↻ ${saved.turn}칸 · 무늬 ${dots(v.target)}</small></div></div>
-    <div class="row">${btn('trial:' + id, '다시 교배', 'alt')}${btn('open:lab', '화단 보기', 'main')}</div>`
+    <div class="row">${btn('trial:' + id, '다시 교배', 'alt')}
+      ${g.potted === id ? btn('pot:off', '화분 보관', 'honey') : btn('pot:' + id, '정원에 놓기', 'honey')}
+      ${btn('open:lab', '화단 보기', 'main')}</div>`
 }

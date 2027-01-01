@@ -4,6 +4,7 @@ import { design, takeFairPhoto, validExhibits, type DesignAction, type Exhibit }
 import { study, validResearch, type Cross, type Research } from './research.ts'
 
 export type Need = { id: number; count: number }
+type Card = { id: number; step: number }
 export type Order = {
   customer: string
   title: string
@@ -28,6 +29,8 @@ export type Game = {
   // Absent on earlier v1 saves and until the first post-festival delivery.
   letters?: number[]
   keepsake?: number
+  framed?: Card
+  potted?: number
   photos?: number[]
   exhibits?: Exhibit[]
   fairPhoto?: number[][]
@@ -48,6 +51,8 @@ export type Action =
   | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
   | { type: 'display'; id: number | null }
+  | { type: 'pot'; id: number | null }
+  | { type: 'frame'; card: Card | null }
   | { type: 'plot' | 'select' | 'craft' | 'sell' | 'claim'; id: number }
   | { type: 'deliver' | 'daily' | 'extra' | 'start' | 'finish' | UpgradeType }
 
@@ -281,6 +286,10 @@ export function story(g: Game): Order | null {
 export const received = (g: Game, id: number) => g.letters?.[id] ?? 0
 export const ownsGift = (g: Game, id: number) =>
   integer(id, neighbors.length - 1) && received(g, id) === neighbors[id].letters.length
+export const discovered = (g: Game, id: number) =>
+  !!g.research?.album.some((x) => x.id === id)
+const ownsCard = (g: Game, card: Card) =>
+  !!card && integer(card.id, neighbors.length - 1) && integer(card.step, received(g, card.id) - 1)
 
 export function neighborOrder(g: Game, id: number): Order | null {
   if (g.orders !== chapters.length || !integer(id, neighbors.length - 1)) return null
@@ -581,6 +590,22 @@ export function act(g: Game, a: Action, now: number, day: number): string {
       g.letters[a.id]++
       return '감사 엽서 도착 · ' + reward(g, order)
     }
+    case 'pot':
+      if (a.id === null) {
+        delete g.potted
+        return '화분을 보관했어요.'
+      }
+      if (!discovered(g, a.id)) throw Error('연구 화단에서 발견한 꽃을 골라 주세요.')
+      g.potted = a.id
+      return '정원에 화분을 놓았어요.'
+    case 'frame':
+      if (a.card === null) {
+        delete g.framed
+        return '엽서를 보관했어요.'
+      }
+      if (!ownsCard(g, a.card)) throw Error('이웃에게 받은 엽서를 골라 주세요.')
+      g.framed = { id: a.card.id, step: a.card.step }
+      return '정원에 엽서를 걸었어요.'
     case 'display':
       if (a.id === null) {
         delete g.keepsake
@@ -715,7 +740,9 @@ export function validGame(value: unknown): value is Game {
     }
   }
   if (g.keepsake !== undefined && !ownsGift(g, g.keepsake)) return false
+  if (g.framed !== undefined && !ownsCard(g, g.framed)) return false
   if (g.research !== undefined && (g.stage < 1 || !validResearch(g.research))) return false
+  if (g.potted !== undefined && !discovered(g, g.potted)) return false
   if (
     (g.exhibits !== undefined || g.fairPhoto !== undefined) &&
     (g.orders !== chapters.length || !validExhibits(g.exhibits, g.fairPhoto))

@@ -1,5 +1,6 @@
 import { btn } from './button.ts'
 import { labLink, labPage } from './lab.ts'
+import { onShelf, shelfEntry, shelfPage } from './shelf.ts'
 import { beds, nextStep, ingredients } from './planner.ts'
 import { briefs, record, varieties } from './exhibition.ts'
 import { exhibitionLink, exhibitionPage, shownCount } from './showcase.ts'
@@ -157,6 +158,8 @@ export function home(v: View) {
  ${btn('open:settings', icon('gear'), 'gearBtn', false, '설정')}`
   const places =
     btn('open:orders', '', 'door', false, '꽃집 들어가기') +
+    (onShelf(g) && !c.pending && !v.status && !c.warning
+      ? btn(shelfEntry(g), '', 'lawnShelf', false, '정원 선반 꾸미기') : '') +
     btn('open:event', icon('star') + eventText, 'challenge ' + ev.status) +
     (c.pending ? btn('open:away', price(c.pending) + ' 받기', 'away') : '') +
     (v.status || c.warning ? btn('open:settings', v.status || '시계 확인', 'warning') : '')
@@ -479,7 +482,11 @@ function notePage(g: Game, id: number, step: number) {
     ${postcard(id, step)}
     <small>${route.title} · ${step + 1}/${route.letters.length}</small><h2>${letter.title}</h2>
     <p>${letter.reply}</p>
-    <div class="line"><div class="face">${portrait(id)}</div>${customers[id]} 드림</div>
+    <div class="line">
+      ${g.framed?.id === id && g.framed.step === step
+        ? btn('frame:off', '엽서 보관', 'alt', false, '정원 선반에서 엽서 보관')
+        : btn('frame:' + id + ':' + step, '엽서 걸기', 'alt', false, '정원 선반에 엽서 걸기')}
+      <div class="face">${portrait(id)}</div>${customers[id]} 드림</div>
     <details><summary>그날의 주문 다시 보기</summary>“${letter.line}”
       <small>${letter.needs.map((n) => itemName(n.id) + ' × ' + n.count).join(' · ')}</small>
     </details>
@@ -677,6 +684,7 @@ function inventory(g: Game, page: string, order: Order | null) {
     (seeds ? '' : tabs(['book', 'bag'], ['도감', '재고 판매'], page)) +
     `<p>${shelf ? '한 번에 한 개씩 팔아요. 선택한 주문에 쓸 재고는 팔기 전에 한 번 더 물어봐요.' : seeds ? '씨앗값은 밭에 심을 때마다 한 번씩 들어요.' : '수집 ' + count.filter(Boolean).length + '/23 · 꽃은 수확하고 꽃다발은 만들면 색이 채워져요.'}</p>` +
     (page === 'book' ? labLink(g) : '') +
+    (page === 'book' && g.stage ? btn(shelfEntry(g), '정원 선반 꾸미기  ›', 'honey full') : '') +
     (page === 'book' && g.orders === 36 ? studioLink(g) + albumLink(g) : '') +
     (rows
       ? '<div class="inventory">' + rows + '</div>'
@@ -763,6 +771,9 @@ function market(v: View) {
   )
 }
 const titles: Record<string, string> = {
+  pots: '정원 선반',
+  frames: '정원 선반',
+  gifts: '정원 선반',
   orders: '작은 꽃집',
   gallery: '꽃시장 전시회',
   design: '꽃시장 작업대',
@@ -806,6 +817,10 @@ export function panel(v: View) {
     c = v.c
   const content = () => {
     switch (v.page) {
+      case 'pots':
+      case 'frames':
+      case 'gifts':
+        return g.stage ? shelfPage(g, v.page, v.focus) : inventory(g, 'book', null)
       case 'lab':
       case 'trial':
       case 'specimen':

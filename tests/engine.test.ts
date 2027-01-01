@@ -407,6 +407,55 @@ test('saved letters account for exact stock spent and a stale delivery cannot co
   assert.ok(validGame(restored))
 })
 
+test('the garden shelf accepts only earned items and preserves the rest of a legacy garden', () => {
+  const { g, campaign, gather } = run()
+  campaign()
+  for (let step = 0; step < 3; step++) {
+    const card = { id: 0, step }
+    refused(g, { type: 'frame', card })
+    assert.equal(validGame({ ...g, framed: card }), false)
+    gather(neighborOrder(g, 0)!.needs)
+    act(g, { type: 'post', id: 0, step }, start, 1)
+    assert.ok(validGame({ ...g, framed: card }))
+  }
+  act(g, { type: 'display', id: 0 }, start, 1)
+  act(g, { type: 'cross', cross: { id: 0, root: 0, pollen: 3, turn: 1 } }, start, 1)
+  act(g, { type: 'study', cross: { id: 1, root: 1, pollen: 2, turn: 2 } }, start, 1)
+  g.coins = g.gems = 0
+  const legacy = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(legacy))
+  for (const id of [1, 0.5, -1, 6, NaN]) {
+    refused(g, { type: 'pot', id })
+    assert.equal(validGame({ ...g, potted: id }), false)
+  }
+  for (const card of [
+    { id: 1, step: 0 },
+    { id: 0, step: 3 },
+    { id: 8, step: 0 },
+    { id: 0, step: -1 },
+    { id: 0, step: 0.5 },
+  ]) {
+    refused(g, { type: 'frame', card })
+    assert.equal(validGame({ ...g, framed: card }), false)
+  }
+  for (const value of [null, '0', {}, []]) {
+    assert.equal(validGame({ ...g, framed: value }), false)
+    assert.equal(validGame({ ...g, potted: value }), false)
+  }
+  act(g, { type: 'pot', id: 0 }, start, 1)
+  for (const step of [0, 1, 2, 2]) {
+    const card = { id: 0, step }
+    act(g, { type: 'frame', card }, start, 1)
+    card.step = 99
+    assert.deepEqual(g, { ...legacy, potted: 0, framed: { id: 0, step } })
+    assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  }
+  act(g, { type: 'pot', id: null }, start, 1)
+  assert.deepEqual(g, { ...legacy, framed: { id: 0, step: 2 } })
+  act(g, { type: 'frame', card: null }, start, 1)
+  assert.deepEqual(g, legacy)
+})
+
 test('all 24 letters and eight decorations from an empty wallet with a free daisy and no deadline', (t) => {
   const { g, campaign, gather, flower, play } = run(true)
   campaign()

@@ -4,6 +4,7 @@ import type { Cue } from './samples.ts'
 import './style.css'
 import './showcase.css'
 import './lab.css'
+import './shelf.css'
 import { canStudy, currentCross, pattern } from './research.ts'
 import { briefs, emptyDraft } from './exhibition.ts'
 import {
@@ -18,7 +19,7 @@ import {
   type Action,
 } from './engine.ts'
 import { neighbors } from './letters.ts'
-import { keepsake } from './postcards.ts'
+import { onShelf, shelfArt, shelfNeighbor } from './shelf.ts'
 import { nextStep } from './planner.ts'
 import { atRisk, plantOrder } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
@@ -83,6 +84,7 @@ let v: View,
 let perf = 0,
   lastSave = 0,
   lastGarden = '',
+  lastShelf = '',
   lastEvent = '',
   ticket: ReturnType<typeof ad.prepare> | undefined
 let hideToast = 0
@@ -169,12 +171,13 @@ function display(refreshPanel = true, keep = false) {
   const d = v.data,
     g = d.game
   document.body.classList.toggle('still', !d.motion)
-  const scene = [g.stage, g.shop, g.greenhouse, d.market.decor, d.lights, g.keepsake].join(',')
+  const scene = [g.stage, g.shop, g.greenhouse, d.market.decor, d.lights].join(',')
   if (lastGarden !== scene) {
     lastGarden = scene
+    lastShelf = ''
     $('landscape').innerHTML =
       garden(g.stage, g.shop, g.greenhouse, d.market.decor) +
-      (g.keepsake === undefined ? '' : keepsake(g.keepsake)) +
+      '<div class="lawnShelf" id="gardenShelf"></div>' +
       (d.lights === 1
         ? '<div class="lights">' +
           '<svg viewBox="0 0 36 34" aria-hidden="true"><path stroke="#b26d2b" stroke-width="2" fill="#ffe368" d="M18 16C-2-17-5 18 9 19C-2 28 15 36 18 21C20 36 38 28 27 19C41 18 38-17 18 16Z"/><path d="M17 19L7 10L13 20ZM19 19L29 10L23 20Z" fill="#fffad4"/><path d="M18 14V23" stroke="#995238" stroke-width="3" stroke-linecap="round"/></svg>'.repeat(
@@ -182,6 +185,12 @@ function display(refreshPanel = true, keep = false) {
           ) +
           '</div>'
         : '')
+  }
+  // Swapping a decoration should not rebuild the village or restart its animations.
+  const shelf = [g.keepsake, g.potted, g.framed?.id, g.framed?.step].join(',')
+  if (lastShelf !== shelf) {
+    lastShelf = shelf
+    $('gardenShelf').innerHTML = onShelf(g) ? shelfArt(g) : ''
   }
   const h = home(v)
   for (const k of ['hud', 'nav', 'guide', 'places', 'work'] as const) set(k, h[k])
@@ -346,6 +355,7 @@ function interact(cmd: string, target: HTMLElement) {
     particles = true
   switch (op) {
     case 'open':
+      if (arg === 'frames') v.focus = g.framed?.id ?? 0
       v.page = arg
       dirty = particles = false
       break
@@ -505,9 +515,22 @@ function interact(cmd: string, target: HTMLElement) {
       party = true
       clip = 'order'
       break
+    case 'browse':
+      if (old !== 'frames') return
+      v.focus = shelfNeighbor(g, v.focus, id)
+      dirty = particles = false
+      break
+    case 'pot':
+    case 'frame':
     case 'display':
-      message = run({ type: 'display', id: arg === 'off' ? null : id })
-      v.page = ''
+      message = op === 'frame'
+        ? run({ type: 'frame', card: arg === 'off' ? null : { id, step: Number(index) } })
+        : run({ type: op, id: arg === 'off' ? null : id })
+      if (old === 'pots' || old === 'frames' || old === 'gifts') {
+        message = ''
+        particles = false
+        clip = 'care'
+      } else v.page = ''
       break
     case 'offline':
       void offlineAction(arg, () => {

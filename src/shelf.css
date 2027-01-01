@@ -1,0 +1,225 @@
+/* The lawn and editor share a 4:3 miniature. Its hit area ends before the first bed. */
+.lawnShelf {
+  position: absolute;
+  inset: 18% 68% 55% 1%;
+}
+.lawnShelf:not(:empty) + .lights svg:first-child {
+  translate: 9cqw -4cqw;
+}
+.lawnShelf,
+.shelfPreview {
+  container-type: size;
+  display: grid;
+  place-items: end center;
+}
+.shelfArt {
+  position: relative;
+  width: min(100cqw, 133cqh);
+  aspect-ratio: 4/3;
+}
+.shelfArt > svg:first-child {
+  width: 100%;
+  display: block;
+}
+.shelfArt .postcard {
+  position: absolute;
+  width: 87%;
+  left: 6.5%;
+  bottom: 21%;
+  margin: 0;
+  border: max(2px, 2cqw) solid #fffae3;
+  outline: max(1px, 1cqw) solid #864325;
+  border-radius: 2cqw;
+  transform: rotate(-3deg);
+}
+.shelfArt .postcard:has(+ .shelfFront) {
+  bottom: 49%;
+}
+.shelfFront {
+  position: absolute;
+  inset: 3% 4% 18%;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+}
+.postcard + .shelfFront {
+  top: 34%;
+}
+.shelfFront svg {
+  width: 50%;
+  height: auto;
+  max-height: 100%;
+  margin: 0;
+}
+.shelfFront svg:only-child {
+  width: 82%;
+}
+.shelfPreview {
+  position: relative;
+  border-radius: 18px;
+  height: clamp(130px, 26dvh, 250px);
+  background:
+    radial-gradient(circle at 89% 17%, #fff8c3 0 5%, transparent 5.5%),
+    radial-gradient(ellipse 70% 55% at 50% 110%, var(--lawn, #b7d96f) 90%, transparent 91%),
+    radial-gradient(ellipse 73% 59% at 5% 103%, var(--hill, #7bba84) 91%, transparent 92%),
+    radial-gradient(ellipse 82% 72% at 95% 112%, var(--hill, #67ae85) 90%, transparent 91%),
+    linear-gradient(var(--sky, #85d5e9, #f5ffed 70%));
+  box-shadow: inset 0 0 0 2px #62935d44;
+}
+.shelfPreview[data-sky="1"] {
+  --sky: #ffafa3, #ffe3a3;
+  --hill: #b87e99;
+  --lawn: #c7c56b;
+}
+.shelfPreview[data-sky="2"] {
+  --sky: #35386f, #939de0;
+  --hill: #4b6594;
+  --lawn: #60ad98;
+}
+.shelfPreview .shelfArt {
+  width: min(94cqw, 120cqh);
+  margin-bottom: 3cqh;
+}
+.shelfPreview b {
+  position: absolute;
+  align-self: center;
+  color: #245a42;
+  background: #fffef1e6;
+  border-radius: 18px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.shelfInfo,
+.shelfTurn,
+.shelfFooter {
+  margin-top: 8px;
+}
+.shelfFooter .main {
+  margin-left: auto;
+}
+.shelfOptions {
+  min-height: clamp(285px, 37dvh, 320px);
+}
+.shelfInfo .alt:disabled,
+.shelfTurn .alt:disabled {
+  opacity: .5;
+  box-shadow: none;
+}
+.shelfTurn button {
+  min-width: 44px;
+  padding: 0;
+  font-size: 23px;
+}
+.shelfChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 9px;
+}
+.shelfChoices button {
+  border: 1px solid #d7b780;
+  border-radius: 13px;
+  background: #fffef7;
+  padding: 5px 2px;
+  font-size: 13px;
+  box-shadow: 0 2px #eed6ac;
+  word-break: keep-all;
+}
+.shelfChoices svg {
+  display: block;
+  margin: 0 auto 3px;
+  width: 90%;
+  height: clamp(36px, 6dvh, 56px);
+}
+.shelfChoices .postcard {
+  height: auto;
+}
+.shelfChoices button:disabled {
+  background: #eee7d8;
+  color: #816d5e;
+  box-shadow: none;
+}
+.shelfChoices button:disabled svg {
+  opacity: .5;
+  filter: grayscale(1);
+}
+.shelfChoices [aria-pressed=true] {
+  background: #e1f4c6;
+  border-color: var(--leaf);
+  box-shadow: inset 0 0 0 2px var(--leaf);
+  color: var(--leaf);
+}
+.shelfChoices [aria-pressed=true]::before {
+  content: '✓';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border-radius: 50%;
+  width: 19px;
+  line-height: 19px;
+  background: var(--leaf);
+  color: white;
+}
+.shelfGifts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.shelfGifts button {
+  font-size: 12px;
+}
+@media (max-height: 660px), (max-width: 355px) {
+  .shelfPreview {
+    height: 116px;
+  }
+  .shelfEditor .tabs button {
+    font-size: 12px;
+  }
+  .shelfInfo, .shelfFooter {
+    margin-top: 5px;
+  }
+  .specimen + .row button {
+    padding-inline: 4px;
+  }
+}
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 600px) {
+  #panel:has(.shelfEditor) {
+    width: min(100%, 800px);
+  }
+  .sheet:has(.shelfEditor) {
+    padding: 5px 8px calc(9px + var(--safeB));
+  }
+  .shelfEditor {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 10px;
+  }
+  #panel:has(.shelfEditor) header {
+    min-height: 46px;
+  }
+  #panel:has(.shelfEditor) .close {
+    top: 0;
+  }
+  .shelfPreview {
+    height: auto;
+    min-height: 135px;
+  }
+  .shelfOptions {
+    grid-area: 1 / 2 / 3;
+    min-height: 222px;
+  }
+  .shelfFooter {
+    margin-top: 0;
+  }
+  .shelfTurn, .shelfChoices {
+    margin-top: 5px;
+    gap: 5px;
+  }
+  .shelfChoices button {
+    padding-block: 2px;
+  }
+  .shelfEditor .tabs {
+    margin: 0;
+  }
+  .shelfChoices svg {
+    height: 26px;
+  }
+}
