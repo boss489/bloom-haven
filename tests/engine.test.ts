@@ -9,6 +9,8 @@ import {
   dailyProgress,
   eventInfo,
   extra,
+  gameForPlay,
+  gameForSave,
   growSeconds,
   missions,
   newGame,
@@ -598,7 +600,7 @@ test('all 24 letters and eight decorations from an empty wallet with a free dais
   )
 })
 
-test('six distinct baskets unlock one shelf windmill without displacing a previous gift', () => {
+function finishBasketsWithGift() {
   const { g, campaign, gather, now, day } = run()
   campaign()
   for (let step = 0; step < 3; step++) {
@@ -614,6 +616,7 @@ test('six distinct baskets unlock one shelf windmill without displacing a previo
   for (const id of [5, 1, 0, 4, 2, 3]) {
     refused(g, place)
     assert.equal(validGame({ ...g, keepsake: 'windmill' }), false)
+    assert.equal(validGame({ ...g, windmillDisplayed: true }), false)
     const flowers = baskets[id]
     const quote = basketQuote(g, id, flowers)!
     gather(quote.needs)
@@ -624,6 +627,11 @@ test('six distinct baskets unlock one shelf windmill without displacing a previo
     assert.equal(g.keepsake, 0)
     refused(g, delivery)
   }
+  return { g, place, now, day }
+}
+
+test('six distinct baskets unlock one shelf windmill without displacing a previous gift', () => {
+  const { g, place, now, day } = finishBasketsWithGift()
   // A legacy save contains only the completed baskets. No grant flag is needed.
   const before = JSON.parse(JSON.stringify(g))
   assert.ok(validGame(before) && ownsWindmill(before))
@@ -642,6 +650,42 @@ test('six distinct baskets unlock one shelf windmill without displacing a previo
   assert.deepEqual(loaded, g)
   act(loaded, { type: 'display', id: 0 }, now(), day())
   assert.deepEqual(loaded, before)
+})
+
+test('v1 windmill migration leaves the numeric gift slot readable and honors a later gift choice', () => {
+  const { g, place, now, day } = finishBasketsWithGift()
+  act(g, { type: 'frame', card: { id: 0, step: 2 } }, now(), day())
+  act(g, { type: 'plot', id: 0 }, now(), day())
+  const gift = structuredClone(g)
+  assert.deepEqual(gameForSave(g), gift)
+  act(g, place, now(), day())
+  const original = structuredClone(g) // first windmill release stored the string directly
+  assert.ok(validGame(original))
+  const saved = gameForSave(gameForPlay(g))
+  assert.deepEqual(g, original)
+  assert.ok(!('keepsake' in saved))
+  assert.equal(saved.windmillDisplayed, true)
+  assert.ok(validGame(saved))
+  assert.equal(validGame({ ...saved, windmillDisplayed: 'true' }), false)
+  assert.equal(validGame({ ...saved, keepsake: 1 }), false)
+  const loaded = gameForPlay(JSON.parse(JSON.stringify(saved)))
+  assert.deepEqual(loaded, original)
+  assert.deepEqual(gameForSave(loaded), saved)
+  // The first windmill build can re-equip it while preserving the unknown marker.
+  const reselected = { ...saved, keepsake: 'windmill' } as const
+  assert.ok(validGame(reselected))
+  assert.deepEqual(gameForSave(gameForPlay(reselected)), saved)
+  act(loaded, { type: 'display', id: null }, now(), day())
+  const { keepsake, ...empty } = gift
+  assert.deepEqual(gameForSave(loaded), empty)
+  assert.deepEqual(gameForPlay(JSON.parse(JSON.stringify(empty))), empty)
+
+  const older = { ...saved, keepsake: 0 }
+  assert.ok(validGame(older))
+  const changed = gameForPlay(older)
+  assert.deepEqual(changed, gift)
+  act(changed, { type: 'display', id: null }, now(), day())
+  assert.deepEqual(gameForSave(changed), empty)
 })
 
 test('only an earned arrangement unlocks its own invitation, with exact stock and unique receipts', () => {

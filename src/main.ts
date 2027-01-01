@@ -9,6 +9,8 @@ import { canStudy, currentCross, pattern } from './research.ts'
 import { briefs, emptyDraft } from './exhibition.ts'
 import {
   act,
+  gameForPlay,
+  gameForSave,
   newGame,
   validGame,
   commission,
@@ -265,7 +267,7 @@ function conflict() {
 }
 function save() {
   if (temporary || !active) return true
-  const status = vault.save(v.data, v.c)
+  const status = vault.save({ ...v.data, game: gameForSave(v.data.game) }, v.c)
   lastSave = performance.now()
   if (status === 'conflict') {
     conflict()
@@ -282,6 +284,7 @@ function save() {
 function resume() {
   if (!temporary) {
     const s = vault.load(make, Date.now())
+    s.data.game = gameForPlay(s.data.game)
     temporary = ['corrupt', 'unavailable'].includes(s.status)
     const status =
       s.status === 'corrupt' ? '저장 손상 · 임시 플레이' : temporary ? '저장 불가 · 임시 플레이' : ''

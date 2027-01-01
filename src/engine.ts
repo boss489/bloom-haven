@@ -303,6 +303,24 @@ const ownsDecoration = (g: Game, id: Decoration) =>
   id === 'windmill' ? ownsWindmill(g) : ownsGift(g, id)
 export const decorationName = (id: Decoration) =>
   id === 'windmill' ? windmillName : neighbors[id].gift
+
+// Older v1 builds accept only owned numeric gifts in keepsake. They preserve
+// unknown fields when saving, so leave the slot empty for them.
+type SavedGame = Game & { windmillDisplayed?: true }
+export function gameForSave(g: Game): SavedGame {
+  if (g.keepsake !== 'windmill') return g
+  const { keepsake, ...rest } = g
+  return { ...rest, windmillDisplayed: true }
+}
+
+// Called after validation. A gift chosen on an older build (including id 0)
+// supersedes the marker. Consume it so storing that gift won't revive the mill.
+export function gameForPlay(g: SavedGame): Game {
+  if (!g.windmillDisplayed) return g
+  const { windmillDisplayed, ...rest } = g
+  return { ...rest, keepsake: g.keepsake ?? 'windmill' }
+}
+
 export const discovered = (g: Game, id: number) =>
   !!g.research?.album.some((x) => x.id === id)
 const ownsCard = (g: Game, card: Card) =>
@@ -729,7 +747,7 @@ export function act(g: Game, a: Action, now: number, day: number): string {
 // and changing daily orders are not logged, so this is a lower bound.
 export function validGame(value: unknown): value is Game {
   if (!value || typeof value !== 'object') return false
-  const g = value as Game
+  const g = value as SavedGame
   if (
     !integer(g.coins) ||
     !integer(g.gems) ||
@@ -797,6 +815,7 @@ export function validGame(value: unknown): value is Game {
     }
   }
   if (g.keepsake !== undefined && !ownsDecoration(g, g.keepsake)) return false
+  if (g.windmillDisplayed !== undefined && (g.windmillDisplayed !== true || !ownsWindmill(g))) return false
   if (g.framed !== undefined && !ownsCard(g, g.framed)) return false
   if (g.research !== undefined && (g.stage < 1 || !validResearch(g.research))) return false
   if (g.potted !== undefined && !discovered(g, g.potted)) return false
