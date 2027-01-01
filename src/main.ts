@@ -3,6 +3,8 @@ import { sound } from './sound.ts'
 import type { Cue } from './samples.ts'
 import './style.css'
 import './showcase.css'
+import './lab.css'
+import { canStudy, currentCross, pattern } from './research.ts'
 import { briefs, emptyDraft } from './exhibition.ts'
 import {
   act,
@@ -351,6 +353,45 @@ function interact(cmd: string, target: HTMLElement) {
       v.page = ''
       dirty = particles = false
       break
+    case 'trial':
+    case 'specimen':
+      if (!g.stage || !canStudy(g.research?.album ?? [], id)) return
+      v.focus = id
+      v.page = op
+      delete v.labTip
+      dirty = particles = false
+      break
+    case 'clue':
+    case 'root':
+    case 'pollen':
+    case 'rotate':
+    case 'cross': {
+      if (old !== 'trial' || !g.stage || !canStudy(g.research?.album ?? [], v.focus)) return
+      const cross = { ...currentCross(g.research, v.focus) }
+      particles = false
+      if (op === 'clue') {
+        v.labTip = v.labTip === 'clue' ? undefined : 'clue'
+        dirty = false
+      } else if (op === 'cross') {
+        if (!pattern(cross).match) {
+          v.labTip = 'miss'
+          dirty = false
+          break
+        }
+        const known = g.research?.album.some((x) => x.id === v.focus)
+        message = run({ type: 'cross', cross })
+        v.page = 'specimen'
+        particles = party = !known
+        clip = known ? 'care' : 'order'
+      } else {
+        if (op === 'rotate') cross.turn = (cross.turn + 1) % 6
+        else cross[op] = id
+        run({ type: 'study', cross })
+        if (v.labTip === 'miss') delete v.labTip
+        clip = 'care'
+      }
+      break
+    }
     case 'design':
     case 'viewwork':
       if (g.orders !== 36 || !Number.isInteger(id) || !briefs[id]) return

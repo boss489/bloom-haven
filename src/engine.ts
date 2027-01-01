@@ -1,6 +1,7 @@
 import { neighbors } from './letters.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { design, takeFairPhoto, validExhibits, type DesignAction, type Exhibit } from './exhibition.ts'
+import { study, validResearch, type Cross, type Research } from './research.ts'
 
 export type Need = { id: number; count: number }
 export type Order = {
@@ -30,6 +31,7 @@ export type Game = {
   photos?: number[]
   exhibits?: Exhibit[]
   fairPhoto?: number[][]
+  research?: Research
   extras: number
   claimed: number[]
   dailyDay: number
@@ -42,6 +44,7 @@ export type Game = {
 type UpgradeType = 'shop' | 'greenhouse' | 'land' | 'stage'
 export type Action =
   | DesignAction
+  | { type: 'study' | 'cross'; cross: Cross }
   | { type: 'photo'; id: number }
   | { type: 'post'; id: number; step: number }
   | { type: 'display'; id: number | null }
@@ -516,6 +519,14 @@ function reward(g: Game, prize: { coins: number; gems: number }) {
 export function act(g: Game, a: Action, now: number, day: number): string {
   if (!integer(now) || !integer(day)) throw Error('시간을 확인해 주세요.')
   switch (a.type) {
+    case 'study':
+    case 'cross': {
+      if (g.stage < 1) throw Error('바람 언덕에서 연구 화단이 열려요.')
+      const prior = g.research?.album.length ?? 0
+      g.research = study(g.research, a.cross, a.type === 'cross')
+      if (a.type === 'study') return '꽃무늬를 바꿨어요.'
+      return g.research.album.length > prior ? '새 품종을 발견했어요!' : '이미 기록한 품종이에요.'
+    }
     case 'arrange':
     case 'exhibit':
       if (g.orders !== chapters.length) throw Error('꽃 축제를 마치면 전시할 수 있어요.')
@@ -704,6 +715,7 @@ export function validGame(value: unknown): value is Game {
     }
   }
   if (g.keepsake !== undefined && !ownsGift(g, g.keepsake)) return false
+  if (g.research !== undefined && (g.stage < 1 || !validResearch(g.research))) return false
   if (
     (g.exhibits !== undefined || g.fairPhoto !== undefined) &&
     (g.orders !== chapters.length || !validExhibits(g.exhibits, g.fairPhoto))
