@@ -23,6 +23,7 @@ import { onShelf, shelfArt, shelfNeighbor } from './shelf.ts'
 import { nextStep } from './planner.ts'
 import { atRisk, plantOrder } from './planting.ts'
 import { invited, pairs } from './commissions.ts'
+import { flower } from './art.ts'
 import { garden } from './garden.ts'
 import {
   MockBillingProvider,
@@ -35,15 +36,16 @@ import {
   products,
 } from './market.ts'
 import { Vault, advance } from './vault.ts'
-import { current, home, plot, panel, groups, type Profile, type View } from './views.ts'
+import { current, home, plot, plotState, panel, groups, type Profile, type View } from './views.ts'
 
 const $ = (id: string) => document.getElementById(id)!
 const previousHtml = new Map<string, string>()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const make = (): Profile => ({
   game: newGame(),
   market: newMarket(),
   guide: 0,
-  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  motion: !reducedMotion.matches,
   vibrate: false,
   pin: 'deliver',
   lights: 0,
@@ -94,9 +96,36 @@ function toast(msg: string) {
   $('toast').className = 'show'
   hideToast = window.setTimeout(() => ($('toast').className = ''), 1900)
 }
-function effects(x: number, y: number, water = false, celebrate = false) {
+type PickedFlower = { bed: number; crop: number }
+function liftFlower({ bed, crop }: PickedFlower) {
+  const r = $('bed' + bed).getBoundingClientRect()
+  const bloom = document.createElement('span')
+  bloom.className = 'picked'
+  bloom.innerHTML = flower(crop)
+  bloom.style.left = r.left + r.width / 2 + 'px'
+  bloom.style.top = r.top + r.height * 0.44 + 'px'
+  bloom.style.width = Math.min(50, r.width * 0.5, r.height * 0.65) + 'px'
+  $('fx').append(bloom)
+  const lift = bloom.animate(
+    [
+      { transform: 'scale(.9)' },
+      { transform: 'translateY(-12px) rotate(-9deg)', opacity: 1, offset: 0.42 },
+      { transform: 'translateY(-30px) rotate(8deg) scale(.7)', opacity: 0 },
+    ],
+    { duration: 520, easing: 'ease-out' },
+  )
+  lift.onfinish = () => bloom.remove()
+}
+function effects(target: HTMLElement, water: boolean, celebrate: boolean, picked: PickedFlower[]) {
   if (v.data.vibrate && navigator.vibrate) navigator.vibrate(celebrate ? 55 : 14)
-  if (!v.data.motion) return
+  if (!v.data.motion || reducedMotion.matches) return
+  if (picked.length && !v.page) {
+    picked.forEach(liftFlower)
+    return
+  }
+  const b = target.getBoundingClientRect()
+  const x = celebrate ? innerWidth / 2 : b.left + b.width / 2
+  const y = celebrate ? innerHeight / 2 : b.top + b.height / 2
   for (let i = 0; i < (celebrate ? 30 : 8); i++) {
     const p = document.createElement('i')
     p.className = water ? 'drip' : 'petal'
@@ -152,15 +181,20 @@ function drawPlots() {
       ...g.plots.map((_, i) => Object.assign(document.createElement('div'), { id: 'bed' + i })),
     )
   }
-  g.plots.forEach((p, i) => {
-    const left = p && p.ready ? Math.max(0, Math.ceil((p.ready - v.c.now) / 1000)) : -1
-    const bed = $('bed' + i),
-      state = p ? p.crop + '|' + p.ready + '|' + left : 'empty' + g.selected
+  g.plots.forEach((_, i) => {
+    const bed = $('bed' + i)
+    const view = plotState(g, v.c.now, i)
+    const state = view.crop + '|' + view.phase
     if (bed.dataset.state !== state) {
       const focused = bed.contains(document.activeElement)
-      bed.innerHTML = plot(g, v.c, i)
+      bed.innerHTML = plot(i, view)
       if (focused) bed.querySelector('button')?.focus({ preventScroll: true })
       bed.dataset.state = state
+    } else if (view.seconds) {
+      // Keep the touch target and swaying stems intact between phase changes.
+      const timer = bed.querySelector('small')!
+      const label = view.seconds + '초'
+      if (timer.textContent !== label) timer.textContent = label
     }
   })
 }
@@ -346,6 +380,7 @@ function interact(cmd: string, target: HTMLElement) {
     c = v.c,
     old = v.page
   const run = (a: Action) => act(g, a, c.now, c.day)
+  const picked: PickedFlower[] = []
   let clip: Cue | undefined
   let scroll: number | undefined
   let message = '',
@@ -589,6 +624,7 @@ function interact(cmd: string, target: HTMLElement) {
         wet = !!before && !before.ready
         message = run({ type: 'plot', id: i })
         clip = !before ? 'plant' : wet ? 'water' : g.plots[i] ? 'care' : 'pluck'
+        if (before && !g.plots[i]) picked.push({ bed: i, crop: before.crop })
         if (!before && d.guide === 2) d.guide = 3
         else if (wet && d.guide === 3) d.guide = 4
         else if (before && !g.plots[i] && before.crop === 0 && d.guide === 0) d.guide = 1
@@ -730,15 +766,7 @@ function interact(cmd: string, target: HTMLElement) {
   if (dirty && !save()) return
   if (clip) sound.play(clip)
   if (message) toast(message)
-  if (particles) {
-    const b = target.getBoundingClientRect()
-    effects(
-      party ? innerWidth / 2 : b.left + b.width / 2,
-      party ? innerHeight / 2 : b.top + b.height / 2,
-      wet,
-      party,
-    )
-  }
+  if (particles) effects(target, wet, party, picked)
   display(true, old === v.page)
   if (v.page && scroll !== undefined) document.querySelector('.sheet')!.scrollTop = scroll
 }

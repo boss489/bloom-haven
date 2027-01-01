@@ -129,6 +129,74 @@ async function sizes() {
     console.log(w, h, 'touch growth, delivery, rotation, reload ok')
   }
 }
+async function garden() {
+  const { page, tap, state, layout } = await mobile(390, 844)
+  const start = taps
+  const profile = async () => {
+    const saved = await state()
+    assert.equal(await page.evaluate((k) => localStorage[k] === localStorage[k + '.backup'], key), true)
+    return saved.data
+  }
+  const resume = async () => {
+    const before = await profile()
+    await page.reload()
+    await page.locator('#bed0 button').waitFor()
+    assert.deepEqual(await profile(), before)
+  }
+  const phase = (name) => page.locator('#bed3 .' + name).waitFor()
+  const effects = page.locator('#fx .picked')
+  await tap('tend:harvest')
+  await effects.waitFor()
+  await effects.waitFor({ state: 'detached' })
+  for (const cmd of ['deliver', 'open:mission', 'claim:0', 'close', 'open:grow', 'shop', 'close',
+    'open:seeds', 'select:2', 'plot:0', 'plot:3']) await tap(cmd)
+  const broke = await profile()
+  assert.equal(broke.game.coins, 0)
+  await tap('plot:5')
+  assert.match(await page.locator('#toast').innerText(), /코인이 부족/)
+  assert.deepEqual(await profile(), broke)
+  await resume()
+  await phase('dry')
+  await tap('open:seeds')
+  await tap('select:0')
+  await tap('plot:5')
+  assert.equal((await profile()).game.plots[5].crop, 0)
+
+  await tap('plot:3')
+  await phase('sprout')
+  await resume()
+  await phase('bud')
+  await layout('bud')
+  await phase('opening')
+  await phase('ripe')
+  assert.deepEqual((await profile()).game.stock, broke.game.stock)
+  await tap('plot:3')
+  await effects.waitFor()
+  await phase('empty')
+  await layout('during pluck')
+  await effects.waitFor({ state: 'detached' })
+  await resume()
+  const picked = await profile()
+  assert.equal(picked.game.stock[2], 1)
+  assert.equal(picked.game.harvested[2], 1)
+  assert.equal(picked.motion, true)
+
+  // Respect a system preference changed after the profile was created, then the in-game switch.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tap('plot:1')
+  assert.equal(await page.locator('#fx > *').count(), 0)
+  assert.equal(await page.locator('#plots').evaluate((e) => e.getAnimations({ subtree: true }).length), 0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await tap('open:settings')
+  await tap('motion')
+  await tap('close')
+  await resume()
+  await tap('plot:2')
+  assert.equal(await page.locator('#fx > *').count(), 0)
+  assert.deepEqual((await profile()).game.stock.slice(0, 3), [0, 1, 2])
+  await page.close()
+  console.log('garden phases, low coins, free retry, pluck, reduced motion and four reloads ok', taps - start)
+}
 async function journeys() {
   const { page, tap, state, snap, layout } = await mobile(390, 844)
   // Apply the wall-clock change only to the next visit. Never write the game state.
@@ -349,10 +417,12 @@ async function guided() {
   console.log('touch only, order planting, bouquets, first six deliveries and next stage ok')
 }
 try {
-  if (process.argv.includes('--guided')) await guided()
+  if (process.argv.includes('--garden')) await garden()
+  else if (process.argv.includes('--guided')) await guided()
   else {
     if (!process.argv.includes('--flows')) await sizes()
     if (!process.argv.includes('--sizes')) {
+      await garden()
       await journeys()
       await broken()
       await harvestOnCountdown()

@@ -265,7 +265,9 @@ h3 {
   bottom: 9%;
   filter: drop-shadow(0 1.5px 1px #5f301841);
 }
+.plot.growing .crop,
 .plot.ripe .crop {
+  transform-origin: 50% 80%;
   animation: pop 0.32s ease-out;
 }
 .sway {
@@ -315,6 +317,7 @@ h3 {
   filter: drop-shadow(0 2px 1px #27555355);
 }
 .plot small {
+  white-space: nowrap;
   top: 86%;
   background: #24563ddd;
   color: white;
@@ -326,9 +329,6 @@ h3 {
   bottom: 5%;
   top: 44%;
 }
-#plots.size6 .plot .drop {
-  top: 32%;
-}
 #plots.size9,
 #plots.size12 {
   inset: 46% 9% 0;
@@ -339,8 +339,16 @@ h3 {
   width: 100%;
 }
 #plots:not(.size6) .crop {
-  height: 110%;
-  bottom: 11%;
+  height: 100%;
+  bottom: 6%;
+}
+#plots:not(.size6) .drop {
+  max-height: 34%;
+}
+#plots:not(.size6) small {
+  top: 80%;
+  font-size: 11px;
+  padding: 1px 6px;
 }
 #plots:not(.size6) .plus {
   width: 25%;
@@ -927,6 +935,15 @@ progress::-moz-progress-bar {
   z-index: 15;
   pointer-events: none;
 }
+#fx .picked {
+  position: absolute;
+  translate: -50% -50%;
+  filter: drop-shadow(0 2px 2px #64371c66);
+}
+#fx .picked svg {
+  display: block;
+  width: 100%;
+}
 #fx i {
   position: absolute;
   width: 9px;
@@ -1010,6 +1027,15 @@ progress::-moz-progress-bar {
   50% {
     scale: 1.1;
     opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #plots * {
+    animation: none !important;
+    transition: none !important;
+  }
+  #fx {
+    display: none;
   }
 }
 body.still *,

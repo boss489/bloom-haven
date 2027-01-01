@@ -33,7 +33,7 @@ import {
 import { plan, requirements, shortages } from './planting.ts'
 import { invited, pairs, photos } from './commissions.ts'
 import { photograph } from './photoArt.ts'
-import { flower, icon, cropArt, soil } from './art.ts'
+import { flower, icon, cropArt, soil, wetSoil, ripeSoil } from './art.ts'
 import { portrait, interior } from './atelier.ts'
 import { neighbors } from './letters.ts'
 import { keepsake, postcard } from './postcards.ts'
@@ -107,32 +107,43 @@ export function groups(g: Game, c: Clock) {
   const { ripe, dry, empty, growing } = beds(g, c.now)
   return [ripe, dry, empty, growing]
 }
-export function plot(g: Game, c: Clock, i: number) {
+// Use the unrounded deadline so even the shortest greenhouse crop shows all three stages.
+export function plotState(g: Game, now: number, i: number) {
   const p = g.plots[i]
-  const name = i + 1 + '번 밭 '
-  if (!p)
+  if (!p) return { crop: g.selected, phase: 'empty', seconds: 0 } as const
+  const { crop, ready } = p
+  if (!ready) return { crop, phase: 'dry', seconds: 0 } as const
+  const left = ready - now
+  if (left <= 0) return { crop, phase: 'ripe', seconds: 0 } as const
+  const duration = growSeconds(g, crop) * 1000
+  const phase = left > (duration * 2) / 3 ? 'sprout' : left > duration / 3 ? 'bud' : 'opening'
+  return { crop, phase, seconds: Math.ceil(left / 1000) } as const
+}
+
+export function plot(i: number, { crop, phase, seconds }: ReturnType<typeof plotState>) {
+  const name = i + 1 + '번 밭 ' + itemName(crop)
+  if (phase === 'empty')
     return btn(
       'plot:' + i,
       soil + '<span class="plus">+</span>',
       'plot empty',
       false,
-      name + itemName(g.selected) + ' 심기',
+      name + ' 심기',
     )
-  const left = p.ready - c.now,
-    wet = p.ready > 0,
-    ripe = wet && left <= 0
-  const progress = wet ? Math.max(0, 1 - left / (growSeconds(g, p.crop) * 1000)) : -1
+  const ripe = phase === 'ripe',
+    dry = phase === 'dry'
+  const ground = ripe ? ripeSoil : dry ? soil : wetSoil
   const flag = ripe
     ? '<span class="glint">✦</span>'
-    : !wet
+    : dry
       ? icon('drop')
-      : `<small>${Math.ceil(left / 1000)}초</small>`
+      : `<small>${seconds}초</small>`
   return btn(
     'plot:' + i,
-    soil + cropArt(p.crop, Math.min(1, progress)) + flag,
-    'plot ' + (ripe ? 'ripe' : wet ? 'growing' : 'dry'),
+    ground + cropArt(crop, phase) + flag,
+    'plot ' + (seconds ? 'growing ' : '') + phase,
     false,
-    name + itemName(p.crop) + (ripe ? ' 수확' : wet ? ' 돌보기' : ' 물 주기'),
+    name + (ripe ? ' 수확' : dry ? ' 물 주기' : ' 돌보기'),
   )
 }
 export function home(v: View) {

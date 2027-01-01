@@ -102,8 +102,8 @@ export function blossom(id: number) {
     circle(-2, -2, 2, '#ffe593')
   )
 }
-const herb = (id: number, scale = 1) =>
-  `<path d="M1 2Q-3 14 1 32" stroke="#447b33" stroke-width="4" fill="none"/><path fill="#427c32" d="M1 33Q-20 32-21 14Q-6 14 1 29Q5 12 21 12Q20 30 1 33"/><path fill="#91c938" d="M0 29Q-18 25-21 14Q-4 14 0 29M2 29Q6 11 21 12Q10 15 2 29"/><g transform="scale(${scale})">${blossom(id)}</g>`
+const herb = (head: string) =>
+  `<path d="M1 2Q-3 14 1 32" stroke="#447b33" stroke-width="4" fill="none"/><path fill="#427c32" d="M1 33Q-20 32-21 14Q-6 14 1 29Q5 12 21 12Q20 30 1 33"/><path fill="#91c938" d="M0 29Q-18 25-21 14Q-4 14 0 29M2 29Q6 11 21 12Q10 15 2 29"/>${head}`
 function bunch(ids: number[]) {
   return (
     `<path fill="#daa36d" d="M-25-7L-8 32H9L25-7Z"/><path fill="#f4d69d" d="M-25-8L10 9L-6 32Z"/>` +
@@ -111,7 +111,7 @@ function bunch(ids: number[]) {
       .slice(0, 4)
       .map(
         (id, i) =>
-          `<g transform="translate(${[0, -14, 14, 0][i]},${[-14, -5, -5, 1][i]}) scale(.61) rotate(${[0, -25, 25, 0][i]})">${herb(id)}</g>`,
+          `<g transform="translate(${[0, -14, 14, 0][i]},${[-14, -5, -5, 1][i]}) scale(.61) rotate(${[0, -25, 25, 0][i]})">${herb(blossom(id))}</g>`,
       )
       .join('') +
     `<path fill="#f06b6a" stroke="#bc4a51" stroke-width="1" d="M0 16C-24-1-25 32-3 19L-12 32L-4 29L0 19L6 32L11 32L4 18C26 30 21-2 0 16"/>${circle(0, 17, 4, '#ffad81')}`
@@ -121,33 +121,58 @@ export function flower(id: number) {
   return svg(
     '-34 -35 68 70',
     id < 15
-      ? `<g transform="translate(0 -7) scale(1.23)">${herb(id)}</g>`
+      ? `<g transform="translate(0 -7) scale(1.23)">${herb(blossom(id))}</g>`
       : bunch(bouquets[id - 15].needs.flatMap((n) => Array(n.count).fill(n.id))),
     'flower',
   )
 }
-export function cropArt(id: number, progress: number) {
-  const scale = progress >= 1 ? 1 : progress < 0 ? 0 : 0.35 + progress * 0.48
-  const sprout = (x: number, y: number, s: number, r: number) =>
-    `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><g class="sway">${herb(id, scale)}</g></g>`
+// Each stem ends at (0, 32). Keep its roots in the same patch as it grows.
+const shoot = `<path d="M0 32Q-4 20 1 13" fill="none" stroke="#397440" stroke-width="5"/>
+  <path d="M0 19Q-18 22-19 5Q-2 3 0 19M0 15Q0-3 20-4Q19 13 0 15" fill="#91d548" stroke="#37793d" stroke-width="2"/>
+  <path d="M-16 7Q-5 6-1 17M3 11Q7 0 17-2" fill="#dcf678"/>`
+const seed = `<path d="M-10 30Q-9 19 4 18L3 23L11 23Q14 36-10 30" fill="#ffd789" stroke="#844829" stroke-width="2"/>
+  <path d="M0 23Q-12 26-14 16Q-2 14 0 23Q-1 13 14 12Q12 23 0 23" fill="#bde657" stroke="#447b33" stroke-width="2"/>`
+function bud(id: number) {
+  const [light, dark] = colors[id]
+  return `<path d="M0 9C-14 7-12-8 0-16C14-6 12 9 0 9" fill="${light}" stroke="${dark}" stroke-width="2"/>
+    <path d="M0 8Q-4-4 8-9Q15 5 0 8" fill="${dark}"/>
+    <path d="M-6-3Q-5-7-2-9" stroke="#fff" opacity=".72" stroke-width="2.5"/>
+    <path d="M0 11Q-11 9-12-2Q-3 0 0 6Q3 0 12-2Q11 9 0 11" fill="#89c735" stroke="#407a36" stroke-width="1.6"/>`
+}
+export function cropArt(id: number, phase: 'dry' | 'sprout' | 'bud' | 'opening' | 'ripe') {
+  const side =
+    phase === 'dry' ? seed :
+    phase === 'sprout' ? shoot :
+    herb(phase === 'ripe' ? blossom(id) : bud(id))
+  const center = phase === 'opening' ? herb(`<g transform="scale(.74)">${blossom(id)}</g>`) : side
+  const stem = (x: number, y: number, scale: number, angle: number, plant: string) =>
+    `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${scale}) translate(0 -32)"><g class="sway">${plant}</g></g>`
   return svg(
     '0 0 110 96',
-    `<ellipse cx="55" cy="80" rx="37" ry="7" fill="#602b1c" opacity=".38"/><g transform="translate(55 80) scale(${0.48 + 0.52 * Math.max(0, progress)}) translate(-55 -80)">${sprout(23, 54, 0.74, -16)}${sprout(86, 50, 0.81, 16)}${sprout(52, 37, 1.28, -4)}</g>`,
+    `<ellipse cx="55" cy="80" rx="37" ry="7" fill="#602b1c" opacity=".38"/>
+     ${stem(32, 77, 0.74, -19, side)}${stem(78, 75, 0.81, 17, side)}${stem(55, 79, 1.28, -4, center)}`,
     'crop',
   )
 }
-export const soil = svg(
-  '0 0 110 70',
-  `
+function bedSoil(surface: string, edge: string, wet = false) {
+  return svg(
+    '0 0 110 70',
+    `
  <path fill="#659040" opacity=".58" d="M9 17Q10 12 20 12H90Q102 12 102 19L110 60Q111 70 100 70H10Q-1 70 0 60Z"/>
  <path fill="#844829" d="M9 7Q10 2 19 2H91Q100 2 101 8L109 54Q110 66 99 66H11Q0 66 1 54Z"/>
- <path d="M10 6Q10 2 20 2H90Q99 2 100 6L108 49Q109 58 100 58H10Q1 58 2 49Z" fill="#e9a560" stroke="#b96e39" stroke-width="2"/>
+ <path d="M10 6Q10 2 20 2H90Q99 2 100 6L108 49Q109 58 100 58H10Q1 58 2 49Z" fill="${edge}" stroke="#b96e39" stroke-width="2"/>
  <path d="M13 9Q14 6 21 6H88Q96 6 96 10L103 44Q105 52 98 52H12Q6 52 7 45Z" fill="#965136"/>
- <path d="M12 18Q16 11 27 12Q48 8 55 12Q83 9 97 16L103 45Q104 52 98 52H12Q6 52 7 45Z" fill="#ba6841"/>
+ <path d="M12 18Q16 11 27 12Q48 8 55 12Q83 9 97 16L103 45Q104 52 98 52H12Q6 52 7 45Z" fill="${surface}"/>
  <path stroke="#fbd88f" fill="none" stroke-width="2.4" d="M5 52Q6 56 12 56H89M12 8Q13 3 21 3H91"/>
- ${repeat(17, (i) => `<ellipse cx="${16 + ((i * 23) % 78)}" cy="${16 + ((i * 7) % 32)}" rx="${1.4 + (i % 3)}" ry="1.5" fill="${i % 2 ? '#944832' : '#e19254'}"/>`)}`,
-  'soil',
-)
+ ${repeat(17, (i) => `<ellipse cx="${16 + ((i * 23) % 78)}" cy="${16 + ((i * 7) % 32)}" rx="${1.4 + (i % 3)}" ry="1.5" fill="${i % 2 ? '#582b25' : edge}" opacity=".55"/>`)}
+ ${wet ? `<path d="M13 40q8-6 17 0q-7 6-17 0M79 22q6-5 14 0q-8 5-14 0M84 45q7-6 14-1q-5 5-14 1" fill="#68bad3"/>
+ <path d="M16 39h7m60-18h6m-1 22h5" stroke="#d9ffff" stroke-width="2"/>` : ''}`,
+    'soil',
+  )
+}
+export const soil = bedSoil('#ba6841', '#e9a560')
+export const wetSoil = bedSoil('#703d35', '#ce8551', true)
+export const ripeSoil = bedSoil('#994e30', '#ffdb4f')
 
 const shapes: Record<string, string> = {
   mail: `<path d="M3 16L20 3L37 16V34H3Z" fill="#da8960"/>
