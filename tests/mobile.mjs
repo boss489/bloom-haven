@@ -201,7 +201,7 @@ async function journeys() {
     await page.locator('#bed0 .ripe').waitFor({ timeout: 10000 })
     await cycle('open:batch', 'many:0', 'close')
   }
-  await cycle('daily', 'open:orders', 'pin:extra', 'close', 'extra')
+  await cycle('daily:' + daily + ':0', 'open:orders', 'pin:extra', 'close', 'extra')
   assert.equal((await state()).data.game.dailyTotal, 1)
   assert.equal((await state()).data.game.extras, 1)
   await cycle('open:store', 'open:mock')

@@ -40,6 +40,8 @@ export type Game = {
   dailyDay: number
   dailyCount: number
   dailyTotal: number
+  // Region at the first delivery. Older v1 saves keep their original second order.
+  dailyStage?: number
   wins: number
   event: { end: number; start: number; target: number; crop: number; count: number } | null
 }
@@ -54,7 +56,8 @@ export type Action =
   | { type: 'pot'; id: number | null }
   | { type: 'frame'; card: Card | null }
   | { type: 'plot' | 'select' | 'craft' | 'sell' | 'claim'; id: number }
-  | { type: 'deliver' | 'daily' | 'extra' | 'start' | 'finish' | UpgradeType }
+  | { type: 'daily'; day: number; step: number }
+  | { type: 'deliver' | 'extra' | 'start' | 'finish' | UpgradeType }
 
 export const stages = [
   { name: '햇살 마을', description: '빈 꽃집에 불을 켜고 이웃들과 첫인사를 나눠요.' },
@@ -268,8 +271,11 @@ const chapters = [
   ),
 ]
 
+export const saleValue = (g: Game, needs: Need[]) =>
+  needs.reduce((s, n) => s + sellPrice(g, n.id) * n.count, 0)
+
 function quote(g: Game, req: ReturnType<typeof request>, bonus: number, gems: number): Order {
-  const total = req.needs.reduce((s, n) => s + sellPrice(g, n.id) * n.count, 0)
+  const total = saleValue(g, req.needs)
   return {
     ...req,
     needs: req.needs.map((n) => ({ ...n })),
@@ -317,24 +323,48 @@ export function commission(g: Game, id: number): Order | null {
 
 export const dailyProgress = (g: Game, day: number) => (g.dailyDay === day ? g.dailyCount : 0)
 
+const dailyVisits = [
+  [
+    ['아침 시장', '시장 가판대를 꽃으로 채워 주세요.'],
+    ['오후 소풍', '친구와 강가로 꽃놀이를 가요.'],
+    ['저녁 모임', '식탁 가운데에 둘 꽃다발이 필요해요.'],
+  ],
+  [
+    ['창가의 아침', '창가에 빈 우유병을 나란히 놓았어요. 한 송이씩 꽂아 볼래요.'],
+    ['꽃잎 책갈피', '친구와 꽃을 눌러 말려서 책갈피를 만들 거예요.'],
+    ['마지막 곡', '첫 연주를 마친 동생에게 꽃다발을 안겨 주고 싶어요.'],
+  ],
+  [
+    ['골목 꽃길', '골목 어귀에 작은 꽃 수레를 세워 둘 거예요.'],
+    ['그림 편지', '멀리 사는 친구에게 여기 핀 꽃을 그려 보내려고요.'],
+    ['밤 기차', '오랜만에 돌아오는 친구를 꽃다발 들고 마중 나가요.'],
+  ],
+]
+
+function dailyNeeds(g: Game, day: number, step: number, stage: number) {
+  if (step === 2) {
+    const recipes = bouquets.filter((b) => b.stage <= stage).length
+    return [need(crops.length + (day % recipes))]
+  }
+  const size = crops.filter((c) => c.stage <= stage).length
+  const stem = (offset: number, count: number) => need((day + offset) % size, count)
+  if (!step) return [stem(0, 2 + stage), stem(1, 1)]
+  if (g.dailyStage === undefined) return [stem(1, 2 + stage), stem(2, 2)]
+
+  // Skip the first two flowers. Rotate the interval after each full pass
+  // through the unlocked pool so every variety gets the same demand.
+  const cycle = Math.floor(day / size)
+  if (size === 3) return [stem(2, 2), stem(cycle % 2, 2)]
+  return [stem(2 + (cycle % (size - 3)), 2 + stage), stem(size - 1, 2)]
+}
+
 export function daily(g: Game, day: number): Order | null {
   const i = dailyProgress(g, day)
   if (day < g.dailyDay || i >= 3) return null
-  const flowers = crops.filter((c) => c.stage <= g.stage).length
-  const recipes = bouquets.filter((b) => b.stage <= g.stage).length
-  const req = request(
-    (day + i * 3) % 8,
-    ['아침 시장', '오후 소풍', '저녁 모임'][i],
-    [
-      '시장 가판대를 꽃으로 채워 주세요.',
-      '친구와 강가로 꽃놀이를 가요.',
-      '식탁 가운데에 둘 꽃다발이 필요해요.',
-    ][i],
-    ...(i === 2
-      ? [need(crops.length + (day % recipes))]
-      : [need((day + i) % flowers, 2 + g.stage), need((day + i + 1) % flowers, i + 1)]),
-  )
-  return quote(g, req, 30 + g.stage * 12, i + 1)
+  const stage = i === 1 ? (g.dailyStage ?? g.stage) : g.stage
+  const [title, line] = dailyVisits[day % dailyVisits.length][i]
+  const req = request((day + i * 3) % customers.length, title, line, ...dailyNeeds(g, day, i, stage))
+  return quote(g, req, 30 + stage * 12, i + 1)
 }
 
 export function extra(g: Game): Order {
@@ -624,6 +654,8 @@ export function act(g: Game, a: Action, now: number, day: number): string {
           g.orders === chapters.length ? '모든 이야기 주문을 마쳤어요.' : '다음 지역을 열어 주세요.',
         )
       }
+      if (a.type === 'daily' && (a.day !== day || a.step !== dailyProgress(g, day)))
+        throw Error('오늘의 주문을 다시 확인해 주세요.')
       consume(g, order.needs)
       if (a.type === 'deliver') g.orders++
       else if (a.type === 'extra') g.extras++
@@ -631,6 +663,8 @@ export function act(g: Game, a: Action, now: number, day: number): string {
         g.dailyCount = dailyProgress(g, day) + 1
         g.dailyDay = day
         g.dailyTotal++
+        if (g.dailyCount === 1) g.dailyStage = g.stage
+        else delete g.dailyStage
       }
       return '납품 완료 · ' + reward(g, order)
     }
@@ -696,6 +730,7 @@ export function validGame(value: unknown): value is Game {
     !integer(g.dailyTotal) ||
     !integer(g.dailyCount, 3) ||
     g.dailyCount > g.dailyTotal ||
+    (g.dailyStage !== undefined && !integer(g.dailyStage, g.stage)) ||
     (g.dailyCount === 0 ? g.dailyDay !== -1 || g.dailyTotal !== 0 : !integer(g.dailyDay))
   )
     return false

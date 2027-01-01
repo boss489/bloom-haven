@@ -332,7 +332,7 @@ function interact(cmd: string, target: HTMLElement) {
   if (
     v.data.pin === 'daily' &&
     priorDay !== v.c.day &&
-    (cmd === 'daily' || target.closest('.next, .assist'))
+    (cmd.startsWith('daily:') || target.closest('.next, .assist'))
   ) {
     display(true, true)
     toast('오늘의 주문이 바뀌었어요. 수량을 다시 확인해 주세요.')
@@ -604,8 +604,12 @@ function interact(cmd: string, target: HTMLElement) {
       }
       break
     }
-    case 'deliver':
     case 'daily':
+      if (d.pin !== 'daily') return
+      message = run({ type: 'daily', day: id, step: Number(index) })
+      clip = 'order'
+      break
+    case 'deliver':
     case 'extra':
       message = run({ type: op })
       clip = 'order'

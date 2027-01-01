@@ -49,7 +49,9 @@ function run(passive = false) {
     if (type === 'shop' || type === 'land' || type === 'greenhouse' || type === 'stage') {
       gateCosts += upgrades(g).find((o) => o.type === type)!.cost
     }
-    act(g, { type, id } as Action, now, day)
+    const action: Action =
+      type === 'daily' ? { type, day, step: dailyProgress(g, day) } : ({ type, id } as Action)
+    act(g, action, now, day)
     minCoins = Math.min(minCoins, g.coins)
     actions++
     now += 120
@@ -166,8 +168,8 @@ test('all 50 goals with 7 daily rolls, 50 repeat deliveries, 30 harvest events a
       play('daily')
     }
     assert.equal(daily(g, day()), null)
-    refused(g, { type: 'daily' }, now(), day())
-    refused(g, { type: 'daily' }, now(), day() - 1)
+    refused(g, { type: 'daily', day: day(), step: 2 }, now(), day())
+    refused(g, { type: 'daily', day: day() - 1, step: 0 }, now(), day() - 1)
     nextDay()
   }
   for (let i = 0; i < 50; i++) {
@@ -343,6 +345,74 @@ test('all daily and regular order variants request unlocked items and pay more t
       check(extra(g))
     }
   }
+})
+
+test('daily flower pairs rotate evenly through unlocked crops with minimal overlap', () => {
+  for (const stage of stages.keys()) {
+    const g = { ...newGame(), stage, dailyStage: stage }
+    const size = crops.filter((c) => c.stage <= stage).length
+    const titles = [new Set(), new Set(), new Set()]
+    const demand = Array(size).fill(0)
+    for (let day = 0; day < 365; day++) {
+      g.dailyDay = day
+      const flowers = new Set<number>()
+      for (let step = 0; step < 3; step++) {
+        g.dailyCount = step
+        const order = daily(g, day)!
+        titles[step].add(order.title)
+        const value = total(order.needs.map((n) => n.count * sellPrice(g, n.id)))
+        assert.equal(order.coins, Math.ceil(1.25 * value) + 30 + 12 * stage)
+        assert.equal(order.gems, step + 1)
+        if (step === 2) continue
+        assert.equal(order.needs.length, 2)
+        for (const { id, count } of order.needs) {
+          assert.ok(id < size)
+          flowers.add(id)
+          if (day < size) demand[id] += count
+        }
+      }
+      assert.equal(flowers.size, Math.min(4, size))
+    }
+    assert.deepEqual(titles.map((t) => t.size), [3, 3, 3])
+    assert.deepEqual(demand, Array(size).fill(7 + 2 * stage))
+  }
+})
+
+test('daily retry pays once, preserves legacy requests and rejects stale taps even with stock', () => {
+  const { g, play, gather, now, day } = run()
+  const first = { type: 'daily', day: day(), step: 0 } as const
+  refused(g, first, now(), day())
+  gather(daily(g, day())!.needs)
+  refused(g, { ...first, day: day() - 1 }, now(), day())
+  play('daily')
+  const second = daily(g, day())!
+  assert.equal(g.dailyStage, 0)
+  assert.deepEqual(daily({ ...g, stage: 1 }, day()), second)
+  assert.deepEqual(daily(JSON.parse(JSON.stringify(g)), day()), second)
+  assert.equal(validGame({ ...g, dailyStage: 1 }), false)
+  const legacy = structuredClone(g)
+  delete legacy.dailyStage
+  assert.ok(validGame(legacy))
+  assert.deepEqual(daily(legacy, day())!.needs, [
+    { id: (day() + 1) % 3, count: 2 },
+    { id: (day() + 2) % 3, count: 2 },
+  ])
+  const retry = { ...first, step: 1 }
+  refused(g, retry, now(), day())
+  gather(second.needs)
+  refused(g, first, now(), day())
+  const before = structuredClone(g)
+  play('daily')
+  assert.equal(g.dailyStage, undefined)
+  assert.equal(g.coins, before.coins + second.coins)
+  assert.deepEqual([g.dailyTotal, g.dailyCount, g.gems], [2, 2, 3])
+  for (const { id, count } of second.needs) before.stock[id] -= count
+  assert.deepEqual(g.stock, before.stock)
+  gather(daily(g, day())!.needs)
+  refused(g, retry, now(), day())
+  play('daily')
+  assert.deepEqual([g.dailyTotal, g.dailyCount, g.gems], [3, 3, 6])
+  refused(g, { ...first, step: 2 }, now(), day())
 })
 
 test('the album unlocks only at the original ending and old v1 saves require no new fields', () => {

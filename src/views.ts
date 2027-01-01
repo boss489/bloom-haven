@@ -25,6 +25,7 @@ import {
   eventInfo,
   growSeconds,
   sellPrice,
+  saleValue,
   type Need,
   type Game,
   type Order,
@@ -83,12 +84,14 @@ export function current(g: Game, c: Clock, key: OrderKind) {
   return key === 'deliver' ? story(g) : key === 'daily' ? daily(g, c.day) : extra(g)
 }
 const kinds = { deliver: '이야기', daily: '오늘', extra: '단골' }
-const delivery = (g: Game, pin: OrderKind) =>
+const delivery = (g: Game, c: Clock, pin: OrderKind) =>
   typeof pin === 'object'
     ? 'photo:' + pin.photo
     : typeof pin === 'number'
       ? 'post:' + pin + ':' + received(g, pin)
-      : pin
+      : pin === 'daily'
+        ? 'daily:' + c.day + ':' + dailyProgress(g, c.day)
+        : pin
 const orderLabel = (g: Game, pin: OrderKind) =>
   typeof pin === 'object'
     ? '특별 의뢰'
@@ -181,7 +184,7 @@ export function home(v: View) {
     <span>${icon('basket')}수확 가능 <b>${ripe.length}</b></span></div>
     ${btn('open:help', '<b>?</b>', 'tips', false, '꽃밭 안내서')}`
   const card = o
-    ? orderCard(g, c.now, pin, o)
+    ? orderCard(g, c, pin, o)
     : pin === 'deliver' && g.orders === 36
       ? `<div class="customer collections">${collections(g)}${btn('open:win', icon('star') + '축제', 'festival', false, '꽃 축제 다시 보기')}</div>`
       : `<div class="customer">${icon('star')}<b>${pin === 'daily' ? '오늘의 주문 완료' : here(g) + ' 주문 완료'}</b>${pin === 'daily' ? btn('open:orders', '다른 주문', 'main') : btn('open:grow', '다음 지역', 'main')}</div>`
@@ -194,14 +197,14 @@ export function home(v: View) {
 
 function orderAction(
   g: Game,
-  now: number,
+  c: Clock,
   pin: OrderKind,
   o: Order,
 ): [cmd: string, hint: string, verb: string, amount: string] {
-  const step = nextStep(g, now, o.needs)
+  const step = nextStep(g, c.now, o.needs)
   switch (step.kind) {
     case 'deliver':
-      return [delivery(g, pin), '준비 완료', '납품', price(o.coins)]
+      return [delivery(g, c, pin), '준비 완료', '납품', price(o.coins)]
     case 'plan': {
       const { seeds, remaining, cost } = step.batch
       const count = seeds.length + remaining
@@ -260,9 +263,9 @@ function orderAction(
 // Only one portrait appears on the garden card. Keep its clip-path ID stable
 // so refreshes don't detach a focused button or interrupt a touch.
 const gardenFaces: string[] = []
-function orderCard(g: Game, now: number, pin: OrderKind, o: Order) {
+function orderCard(g: Game, c: Clock, pin: OrderKind, o: Order) {
   const label = orderLabel(g, pin) + ' · ' + o.customer
-  const [cmd, hint, verb, amount] = orderAction(g, now, pin, o)
+  const [cmd, hint, verb, amount] = orderAction(g, c, pin, o)
   const info = `<span class="face">${(gardenFaces[o.avatar] ??= portrait(o.avatar))}</span>
     <span class="orderText"><small>${label} ›</small><b>${o.title}</b><span>${hint}</span></span>`
   return `<div class="customer">
@@ -391,7 +394,12 @@ function orders(g: Game, v: View) {
           : btn('open:grow', '다음 지역 열기', 'main full')
     return inside + tabs + heading + links + more + tools
   }
-  const [cmd, hint, verb, amount] = orderAction(g, v.c.now, active, o)
+  const [cmd, hint, verb, amount] = orderAction(g, v.c, active, o)
+  const sale = saleValue(g, o.needs)
+  const premium =
+    active === 'daily'
+      ? `<small>따로 팔면 ${sale}코인 · 납품하면 ${o.coins - sale}코인 더!</small>`
+      : ''
   const shortcut =
     cmd.startsWith('tend:') || cmd.startsWith('wrap:')
       ? btn(cmd, hint + ' · ' + verb + (cmd === 'tend:plant' ? ' ' + amount : ''), 'alt full next')
@@ -401,8 +409,8 @@ function orders(g: Game, v: View) {
   return `${tabs}${links}${heading}
     <div class="box request"><div class="line">${face}<div><small>${o.customer}</small><h3>${o.title}</h3></div></div>
       <p>“${o.line}”</p>${assist}<small>보유 / 주문 · 눌러서 씨앗이나 재료 확인</small>${needs(g, o.needs)}
-      <div class="line between"><b>보상 ${reward(o)}</b>${btn(delivery(g, active), '납품하기', 'main', !ready(g, o.needs))}</div>
-      ${comparison(g, o)}
+      <div class="line between"><b>보상 ${reward(o)}</b>${btn(delivery(g, v.c, active), '납품하기', 'main', !ready(g, o.needs))}</div>
+      ${premium}${comparison(g, o)}
     </div>
     ${!g.shop ? btn('open:grow', '꽃집을 넓혀 주문에 맞춰 심기 ›', 'link full') : ''}
     ${tools}${inside}`
