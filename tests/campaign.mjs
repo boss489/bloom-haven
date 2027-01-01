@@ -6,7 +6,12 @@ import { bouquets, crops, missions, story, upgrades, validGame } from '../src/en
 
 const url = 'http://127.0.0.1:5212/bloom-haven/'
 const includeLetters = process.argv.includes('--letters')
-const shots = includeLetters ? 'test-results/letters/' : 'docs/screenshots/'
+const includeExhibition = process.argv.includes('--exhibition')
+const shots = includeLetters
+  ? 'test-results/letters/'
+  : includeExhibition
+    ? 'test-results/exhibition/'
+    : 'docs/screenshots/'
 const shot = shots + 'festival.png'
 const browser = await chromium.launch()
 const errors = []
@@ -120,6 +125,11 @@ try {
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     console.log('Starting offline', await page.locator('script').first().getAttribute('src'))
   }
+  if (includeExhibition) {
+    await touch('#work', 'open:craft')
+    assert.equal(await page.locator('[data-cmd="open:gallery"]').count(), 0)
+    await touch('#panel', 'close')
+  }
   await touch('#plots', 'plot:0')
   assert.equal((await state()).stock[0], 1)
   await press('plot:1', 'plot:2', { plot: 4, count: 1 })
@@ -169,6 +179,11 @@ try {
   await page.reload()
   await page.locator('#work [data-cmd="open:win"]').waitFor()
   assert.deepEqual(await state(), game, 'campaign changed after reloading')
+  if (includeExhibition) {
+    const { playExhibition } = await import('./exhibition.mjs')
+    await playExhibition(page)
+  }
+  const festival = await state()
   await touch('#nav', 'open:store')
   await touch('#panel', 'lights')
   assert.equal((await state()).coins, game.coins - 8000)
@@ -232,6 +247,11 @@ try {
       const { playCommissions } = await import('./commissions.mjs')
       await playCommissions(page)
     }
+  }
+  if (includeExhibition) {
+    const end = await state()
+    assert.deepEqual(end.exhibits, festival.exhibits)
+    assert.deepEqual(end.fairPhoto, festival.fairPhoto)
   }
   if (process.argv.includes('--offline')) {
     assert.equal(await page.evaluate(() => navigator.onLine), false)

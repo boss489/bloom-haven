@@ -13,8 +13,9 @@
     "test:campaign": "node tests/campaign.mjs",
     "test:letters": "node tests/campaign.mjs --letters",
     "test:commissions": "node tests/campaign.mjs --letters --commissions",
+    "test:exhibition": "node tests/campaign.mjs --exhibition",
     "test:audio": "node tests/audio.mjs",
-    "test:offline": "node tests/campaign.mjs --letters --commissions --offline",
+    "test:offline": "node tests/campaign.mjs --letters --commissions --exhibition --offline",
     "test:pwa": "node tests/pwa.mjs"
   },
   "devDependencies": {

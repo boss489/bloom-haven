@@ -2,6 +2,8 @@ import { offlineAction, showOffline } from './offline.ts'
 import { sound } from './sound.ts'
 import type { Cue } from './samples.ts'
 import './style.css'
+import './showcase.css'
+import { briefs, emptyDraft } from './exhibition.ts'
 import {
   act,
   newGame,
@@ -328,6 +330,61 @@ function interact(cmd: string, target: HTMLElement) {
     case 'close':
       v.page = ''
       dirty = particles = false
+      break
+    case 'design':
+    case 'viewwork':
+      if (g.orders !== 36 || !Number.isInteger(id) || !briefs[id]) return
+      v.focus = id
+      v.page = op === 'design' ? 'design' : 'exhibited'
+      delete v.slot
+      dirty = particles = false
+      break
+    case 'slot':
+    case 'stem':
+    case 'removeStem':
+    case 'clearDraft':
+    case 'restoreShown':
+    case 'restoreBest': {
+      if (old !== 'design') return
+      const entry = g.exhibits?.find((e) => e.id === v.focus)
+      let draft = entry?.draft.slice() ?? emptyDraft()
+      const slot = v.slot
+      particles = false
+      if (op === 'slot') {
+        if (!Number.isInteger(id) || id < 0 || id >= draft.length) return
+        if (slot === undefined || slot === id || draft[slot] === null) {
+          v.slot = slot === id ? undefined : id
+          dirty = false
+          break
+        }
+        const picked = draft[slot]
+        draft[slot] = draft[id]
+        draft[id] = picked
+      } else if (op === 'stem') {
+        const target = slot ?? draft.indexOf(null)
+        if (target < 0) return
+        draft[target] = id
+      } else if (op === 'removeStem') {
+        if (slot === undefined) return
+        draft[slot] = null
+      } else if (op === 'clearDraft') {
+        draft.fill(null)
+      } else {
+        const saved = op === 'restoreShown' ? entry?.shown : entry?.best
+        if (!saved) return
+        draft = saved.slice()
+      }
+      run({ type: 'arrange', id: v.focus, draft })
+      delete v.slot
+      clip = 'care'
+      break
+    }
+    case 'exhibit':
+      if (old !== 'design') return
+      run({ type: 'exhibit', id: v.focus })
+      v.page = 'exhibited'
+      party = true
+      clip = 'order'
       break
     case 'recipe':
       v.focus = id

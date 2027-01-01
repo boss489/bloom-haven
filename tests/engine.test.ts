@@ -21,6 +21,7 @@ import {
   upgrades,
   validGame,
 } from '../src/engine.ts'
+import { emptyDraft, record, type Draft } from '../src/exhibition.ts'
 import { pairs, photos } from '../src/commissions.ts'
 import { neighbors } from '../src/letters.ts'
 import type { Action, Game, Need } from '../src/engine.ts'
@@ -554,4 +555,102 @@ test('12 pairs and both choices remain free and untimed in either branch order',
       crafted: total(g.crafted) - total(before.crafted),
     }),
   )
+})
+
+test('exhibit action scores the saved draft only and never spends or pays out', () => {
+  const { g, campaign } = run()
+  campaign()
+  g.coins = g.gems = 0
+  assert.ok(validGame(g))
+  const before = structuredClone(g)
+  for (const id of [-1, 0.5, 8, NaN]) {
+    assert.throws(() => act(g, { type: 'arrange', id, draft: emptyDraft() }, 1, 1))
+  }
+  const place = (draft: Draft, id = 0) => act(g, { type: 'arrange', id, draft }, 1, 1)
+  const exhibit = (id = 0) => act(g, { type: 'exhibit', id }, 1, 1)
+  assert.throws(() => exhibit())
+  assert.throws(() => place([0, 6, 0, 1, 13]))
+  assert.deepEqual(g, before)
+  const original = [0, 0, 6, 6, 2]
+  const perfect = [0, 6, 0, 1, 2]
+  const tied = [0, 1, 7, 1, 2]
+  place(original)
+  exhibit()
+  assert.equal(record(g.exhibits?.[0]), 1)
+  place(perfect)
+  exhibit()
+  const once = structuredClone(g)
+  exhibit()
+  assert.deepEqual(g, once)
+  for (const draft of [tied, original]) {
+    place(draft)
+    exhibit()
+    assert.equal(record(g.exhibits?.[0]), 3)
+    assert.deepEqual(g.exhibits?.[0].best, perfect)
+    assert.deepEqual(g.exhibits?.[0].shown, draft)
+  }
+  const incomplete = emptyDraft()
+  place(incomplete)
+  incomplete[0] = 1
+  place([4, 0, 7, 7, 10], 1)
+  exhibit(1)
+  const partial = structuredClone(g)
+  assert.throws(() => exhibit())
+  assert.deepEqual(g, partial)
+  const { exhibits, ...garden } = g
+  assert.equal(exhibits?.length, 2)
+  assert.deepEqual(exhibits?.[0], { id: 0, draft: emptyDraft(), best: perfect, shown: original })
+  assert.ok(validGame(g))
+  assert.ok(!validGame({ ...g, exhibits: [exhibits![0], exhibits![0]] }))
+  assert.deepEqual(garden, before)
+})
+
+test('first all-variety market photo needs eight stalls and stays fixed after edits and reloads', () => {
+  const { g, campaign } = run()
+  campaign()
+  const original = structuredClone(g)
+  const all = [
+    [0, 6, 0, 1, 2],
+    [4, 0, 7, 7, 10],
+    [5, 9, 13, 8, 3],
+    [0, 0, 2, 9, 3],
+    [4, 2, 11, 4, 2],
+    [0, 13, 3, 5, 12],
+    [1, 4, 1, 12, 1],
+    [5, 7, 14, 7, 5],
+  ]
+  function present(id: number, draft = all[id]) {
+    act(g, { type: 'arrange', id, draft }, 1, 1)
+    act(g, { type: 'exhibit', id }, 1, 1)
+    assert.ok(validGame(g))
+  }
+  for (const id of [7, 3, 6, 1, 5, 0, 2]) present(id)
+  assert.equal(g.fairPhoto, undefined)
+  assert.ok(!validGame({ ...g, fairPhoto: all }))
+  present(4, [4, 2, 7, 10, 2])
+  assert.equal(g.fairPhoto, undefined)
+  assert.ok(!validGame({ ...g, fairPhoto: all.map((d, i) => (i === 4 ? [4, 2, 7, 10, 2] : d)) }))
+  present(4)
+  assert.deepEqual(g.fairPhoto, all)
+  present(0, [0, 0, 6, 1, 2])
+  present(4, [4, 2, 7, 10, 2])
+  assert.deepEqual(g.fairPhoto, all)
+  assert.ok(validGame(JSON.parse(JSON.stringify(g))))
+  const { exhibits, fairPhoto, ...garden } = g
+  assert.deepEqual(garden, original)
+  for (const invalid of [
+    null,
+    [],
+    {},
+    all.slice(0, 7),
+    [...all, all[0]],
+    [null, ...all.slice(1)],
+    [emptyDraft(), ...all.slice(1)],
+    [all[1], ...all.slice(1)],
+  ]) {
+    assert.ok(!validGame({ ...g, fairPhoto: invalid }))
+  }
+  assert.ok(!validGame({ ...original, fairPhoto }))
+  const lower = exhibits!.map((e) => (e.id === 0 ? { ...e, best: e.shown } : e))
+  assert.ok(!validGame({ ...g, exhibits: lower }))
 })

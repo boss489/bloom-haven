@@ -1,3 +1,5 @@
+import { btn } from './button.ts'
+import { exhibitionLink, exhibitionPage } from './showcase.ts'
 import { sound } from './sound.ts'
 import {
   crops,
@@ -52,6 +54,7 @@ export type View = {
   page: string
   focus: number
   step?: number
+  slot?: number
   confirmStock?: {
     type: 'craft' | 'sell'
     id: number
@@ -61,8 +64,6 @@ export type View = {
     day: number
   }
 }
-const btn = (cmd: string, label: string, cl = '', disabled = false, title = '') =>
-  `<button data-cmd="${cmd}" class="${cl}" ${disabled ? 'disabled' : ''} ${title ? 'aria-label="' + title + '"' : ''}>${label}</button>`
 const price = (n: number, gem = false, compact = false) =>
   `<span class="price" aria-label="${gem ? '보석' : '코인'} ${n}개">${icon(gem ? 'gem' : 'coin')}${compact && n > 9999 ? Math.floor(n / 1000) / 10 + '만' : n.toLocaleString('ko-KR')}</span>`
 const reward = (o: { coins: number; gems: number }) =>
@@ -246,7 +247,7 @@ function orders(g: Game, v: View) {
      : active === 'daily'
        ? '<p>오늘은 주문을 모두 마쳤어요. 내일 새 손님이 찾아와요.</p>'
        : g.orders === 36
-         ? btn('open:win', '꽃 축제 다시 보기', 'main')
+         ? exhibitionLink(g) + btn('open:win', '꽃 축제 다시 보기', 'main')
          : btn('open:grow', '다음 지역 열기', 'main')
  }
  <div class="row">${btn('open:craft', '꽃다발 만들기', 'alt') + btn('open:bag', '재고 판매', 'alt')}</div>`
@@ -465,7 +466,10 @@ function workshop(g: Game, v: View, order: Order | null) {
     ${remaining.length ? helper(g, order, true) : ''}</div>`
     : ''
   return (
+    '<div class="line between">' +
     btn('open:orders', '‹ 주문 확인', 'link') +
+    (single ? '' : exhibitionLink(g, true)) +
+    '</div>' +
     (hasBouquets ? tabs(['craft', 'all'], ['선택한 주문', '전체 꽃다발'], v.page) : '') +
     (filtered ? header : single ? '' : '<p>전체 꽃다발 · 재료를 누르면 씨앗을 고를 수 있어요.</p>') +
     list
@@ -606,6 +610,10 @@ function market(v: View) {
 }
 const titles: Record<string, string> = {
   orders: '작은 꽃집',
+  gallery: '꽃시장 전시회',
+  design: '꽃시장 작업대',
+  exhibited: '꽃시장 전시작',
+  fairPhoto: '꽃시장 기념사진',
   studio: '특별 의뢰 · 사진첩',
   pair: '꽃다발 고르기',
   print: '둘이 찍은 기념사진',
@@ -641,6 +649,11 @@ export function panel(v: View) {
     c = v.c
   const content = () => {
     switch (v.page) {
+      case 'gallery':
+      case 'design':
+      case 'exhibited':
+      case 'fairPhoto':
+        return g.orders === 36 ? exhibitionPage(g, v.page, v.focus, v.slot) : orders(g, v)
       case 'studio':
       case 'pair':
       case 'print':
@@ -701,7 +714,7 @@ export function panel(v: View) {
           .map((x) => x.name)
           .join(' · ')}</p>${btn('open:seeds', '새 씨앗 보기', 'main')}</div>`
       case 'win':
-        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${studioLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
+        return `<div class="center"><div class="inside">${interior(g.shop, d.market.decor)}</div><h2>여섯 마을이 꽃으로 이어졌어요!</h2><p>첫 데이지를 받았던 유나가 축제에 빵을 보내왔어요. 당신의 꽃집은 이제 여덟 이웃이 함께 가꾸는 정원이에요.</p><div class="box">이야기 주문 36 / 36 · 수확 ${g.harvested.reduce((a, b) => a + b)}송이<br>도감 ${[...g.harvested, ...g.crafted].filter(Boolean).length}/23 · 미션 보상 ${g.claimed.length}/50</div><p>축제가 끝난 뒤, 여덟 이웃에게서 새 주문이 왔어요.</p>${albumLink(g)}${studioLink(g)}${exhibitionLink(g)}${btn('open:mission', '남은 미션', 'alt') + btn('pin:extra', '단골 맞이하기', 'main')}</div>`
       case 'offline':
         return `<div id="offline">
  ${btn('open:settings', '‹ 설정', 'link')}
